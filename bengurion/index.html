@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>מכירים את בן גוריון</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3fa9f5">
+<meta name="apple-mobile-web-app-title" content="בן גוריון">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: children, first grade, warm and bright
+   IDEA a picture-book about the Negev: sand, sky, a little hut, and a white-haired grandpa-like hero
+   PICTURE the story "video" stage, scenes drawn in SVG with big subtitles
+   COLOUR sky blue #3fa9f5, sand #f6c453, desert orange #ef7d32, ink #1d2433, leaf green #3bb36b
+   TYPE Rubik 800 + Rubik
+   LAYOUT tabs on top (video, quiz, game, teacher); stage full width; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#fff8e6,#14182a);--ink:light-dark(#1d2433,#f4f1e8);--sky:#3fa9f5;--sand:#f6c453;--org:#ef7d32;--leaf:#3bb36b;--card:light-dark(#ffffff,#1f2540);--line:light-dark(#ecdcb0,#323a5e);--soft:light-dark(#fff1c9,#262d4c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{direction:rtl}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 Rubik,"Noto Sans Hebrew",Arial,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(16px,3vw,36px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin-inline:auto}
+header.top{background:var(--sky);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 18px)}
+header .band{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-block:0 14px}
+h1{font-weight:800;font-size:clamp(30px,5vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.sub{margin:4px 0 0;font-size:17px;opacity:.95}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+nav button{font:600 17px Rubik,sans-serif;border:0;border-radius:999px;padding:10px 18px;min-height:46px;background:rgba(255,255,255,.22);color:#fff;cursor:pointer}
+nav button[aria-selected=true]{background:#fff;color:#1d6fb0}
+nav button:focus-visible,.btn:focus-visible,.opt:focus-visible{outline:4px solid var(--org);outline-offset:2px}
+.stage{position:relative;border-radius:22px;overflow:hidden;background:#bfe6ff;aspect-ratio:16/9;max-height:72svh;margin-inline:auto;box-shadow:0 0 0 4px var(--line)}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{position:absolute;left:0;right:0;bottom:0;padding:clamp(8px,2vw,20px) clamp(12px,3vw,32px);background:rgba(20,26,45,.82);color:#fff;font-weight:600;font-size:clamp(16px,2.6vw,30px);line-height:1.35;text-align:center}
+.scn{position:absolute;top:12px;right:12px;background:#fff;color:#1d2433;border-radius:999px;padding:4px 14px;font-weight:800;font-size:clamp(13px,1.8vw,18px)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:14px}
+.btn{font:700 18px Rubik,sans-serif;border:0;border-radius:16px;padding:12px 22px;min-height:50px;cursor:pointer;background:var(--org);color:#fff}
+.btn.alt{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn:active{transform:translateY(2px)}
+.dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.dots i{width:12px;height:12px;border-radius:50%;background:var(--line);cursor:pointer}
+.dots i.on{background:var(--org)}
+.note{font-size:14px;opacity:.75;text-align:center;margin:8px 0 0}
+.qwrap{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.qhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.qtext{font-weight:800;font-size:clamp(24px,4vw,38px);line-height:1.15;margin:0}
+.stars{display:flex;gap:4px;flex-wrap:wrap}
+.stars b{width:28px;height:28px;display:inline-block}
+.opts{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.opt{font:700 clamp(17px,2.2vw,22px) Rubik,sans-serif;background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:22px;padding:12px;cursor:pointer;display:grid;gap:8px;justify-items:center;text-align:center}
+.opt svg{width:100%;max-width:170px;aspect-ratio:1;height:auto}
+.opt:hover{border-color:var(--sky)}
+.opt.ok{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 18%,var(--card))}
+.opt.no{border-color:#e0464a;opacity:.6}
+.fb{min-height:1.6em;font-weight:700;font-size:21px;text-align:center;margin:0}
+.done{text-align:center;display:grid;gap:12px;justify-items:center}
+.game{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.slots{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.slot,.card{border-radius:18px;padding:10px;text-align:center;font-weight:700;font-size:17px}
+.slot{border:3px dashed var(--line);min-height:150px;display:grid;align-content:start;gap:6px;background:var(--soft)}
+.slot .n{font-weight:800;font-size:22px;color:var(--org)}
+.pool{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.card{background:var(--card);border:3px solid var(--line);cursor:pointer;width:170px;display:grid;gap:6px;justify-items:center;font:700 16px Rubik,sans-serif;color:var(--ink)}
+.card svg{width:90px;height:90px}
+.card.sel{border-color:var(--org);transform:translateY(-4px)}
+.slot .card{width:auto;border-color:var(--leaf);cursor:default}
+.plan{display:grid;gap:22px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.row{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:2px solid var(--line)}
+.row .t{font-weight:800;font-size:22px;color:var(--org);white-space:nowrap}
+.panel{background:var(--card);border-radius:20px;padding:18px 20px;box-shadow:inset 0 0 0 2px var(--line)}
+h2{font-size:28px;line-height:1.1;margin:0 0 10px}
+ol.ans{margin:0;padding-inline-start:22px}
+ol.ans li{margin:6px 0}
+@media(max-width:700px){.opts{grid-template-columns:minmax(0,1fr)}.opt{grid-template-columns:90px minmax(0,1fr);justify-items:start;text-align:start;align-items:center}.opt svg{max-width:90px}.slots{grid-template-columns:repeat(2,minmax(0,1fr))}.plan{grid-template-columns:minmax(0,1fr)}.card{width:calc(50% - 6px)}.stage{aspect-ratio:auto;max-height:none;background:#2a3150}.stage svg{position:relative;display:block;height:auto;aspect-ratio:16/9}.cap{position:static;font-size:19px;padding:12px 14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.rec header,.rec .bar,.rec .note{display:none}.rec .band{padding:0;max-width:none}.rec .stage{border-radius:0;max-height:none;box-shadow:none;width:100vw;height:100vh;aspect-ratio:auto}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@keyframes sail{from{transform:translateX(120px)}to{transform:translateX(-80px)}}
+@keyframes grow{from{transform:scale(.2)}to{transform:scale(1)}}
+@keyframes fly{from{transform:translate(140px,40px)}to{transform:translate(-160px,-50px)}}
+@keyframes wave{0%,100%{transform:rotate(6deg)}50%{transform:rotate(-8deg)}}
+.bob{animation:bob 2.4s ease-in-out infinite}
+.sail{animation:sail 9s linear forwards}
+.grow{transform-box:fill-box;transform-origin:50% 100%;animation:grow 2.5s ease-out both}
+.fly{animation:fly 8s linear forwards}
+.wave{transform-box:fill-box;transform-origin:0% 100%;animation:wave 1s ease-in-out infinite}
+</style>
+
+</head>
+<body>
+<header class="top"><div class="band">
+  <div><h1>מכירים את בן גוריון</h1><p class="sub">פעילות חונכות של 15 דקות לכיתה א׳</p></div>
+  <nav role="tablist">
+    <button data-tab="video" aria-selected="true">1. סרטון</button>
+    <button data-tab="quiz" aria-selected="false">2. שאלות</button>
+    <button data-tab="game" aria-selected="false">3. סדרו את הסיפור</button>
+    <button data-tab="teach" aria-selected="false">לחונך/ת</button>
+  </nav>
+</div></header>
+
+<main>
+<section id="video" class="band">
+  <div class="stage" id="stage"><svg id="scene" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice"></svg><span class="scn" id="scn"></span><div class="cap" id="cap"></div></div>
+  <div class="bar">
+    <button class="btn alt" id="prev">הקודם</button>
+    <button class="btn" id="play">▶ נגן את הסרטון</button>
+    <button class="btn alt" id="next">הבא</button>
+    <button class="btn alt" id="voice">קריינות: פועלת</button>
+  </div>
+  <div class="bar dots" id="dots"></div>
+  <p class="note">יש קריינות בעברית לסרטון, לשאלות ולמשחק. כדאי להגביר את הרמקול.</p>
+</section>
+
+<section id="quiz" class="band" hidden><div class="qwrap" id="qwrap"></div></section>
+
+<section id="game" class="band" hidden><div class="game">
+  <h2>סדרו את הסיפור לפי הסדר</h2>
+  <p style="margin:0">לוחצים על כרטיס, ואחר כך על המקום הנכון: 1, 2, 3, 4.</p>
+  <div class="slots" id="slots"></div>
+  <div class="pool" id="pool"></div>
+  <p class="fb" id="gfb"></p>
+  <div class="bar"><button class="btn alt" id="greset">להתחיל מחדש</button></div>
+</div></section>
+
+<section id="teach" class="band" hidden><div class="plan">
+  <div>
+    <h2>מהלך המפגש, 15 דקות</h2>
+    <div class="row"><span class="t">2 דק׳</span><div><b>פתיחה.</b> מראים לילד את הציור של בן גוריון ושואלים: "ראית פעם את האיש הזה? איפה?" (על שטר, בשדה התעופה, ברחוב שנקרא על שמו).</div></div>
+    <div class="row"><span class="t">4 דק׳</span><div><b>הסרטון.</b> צופים יחד ב־11 תמונות. אחרי כל תמונה אפשר לעצור ולשאול "מה ראית?" ולתת לילד לספר במילים שלו.</div></div>
+    <div class="row"><span class="t">5 דק׳</span><div><b>שאלות.</b> הילד לוחץ בעצמו על התשובה. אם טעה, מעודדים לנסות שוב, וחוזרים יחד לתמונה מהסרטון.</div></div>
+    <div class="row"><span class="t">3 דק׳</span><div><b>סדרו את הסיפור.</b> הילד מסדר 4 כרטיסים לפי הסדר ומספר לך את הסיפור בקול.</div></div>
+    <div class="row"><span class="t">1 דק׳</span><div><b>סיכום.</b> "מה הדבר הכי מעניין שלמדת היום?" ואפשר לבקש לספר את זה בבית.</div></div>
+    <p style="font-size:15px;margin:12px 0 0">טיפ לחונכות: אם הילד עדיין לא קורא, לחצו "הקרא את השאלה" או הקריאו בעצמכם. בקבוצה קטנה, כל ילד עונה על שאלה אחרת בתורו.</p>
+  </div>
+  <div class="panel">
+    <h2>השאלות והתשובות</h2>
+    <ol class="ans" id="anslist"></ol>
+  </div>
+</div></section>
+</main>
+
+<script>
+{
+const P = new URLSearchParams(location.search);
+const REC = P.has('rec');
+if (REC) document.documentElement.classList.add('rec');
+
+// ---------- drawing helpers ----------
+const sky = (c1='#7cc8ff',c2='#d8f0ff') => `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="800" height="450" fill="url(#sk)"/>`;
+const sun = (x=680,y=80) => `<circle cx="${x}" cy="${y}" r="44" fill="#ffd23f"/><circle cx="${x}" cy="${y}" r="60" fill="#ffd23f" opacity=".25"/>`;
+const ground = (c='#f6c453',y=320) => `<path d="M0 ${y} Q200 ${y-30} 400 ${y} T800 ${y} V450 H0Z" fill="${c}"/>`;
+const dunes = () => `<path d="M0 300 Q150 240 330 290 T800 270 V450 H0Z" fill="#f2b748"/><path d="M0 340 Q220 300 420 340 T800 330 V450 H0Z" fill="#f6c453"/>`;
+// Ben-Gurion: bald top, white side tufts, round face
+const bg = (x,y,s=1,opt={}) => `<g transform="translate(${x} ${y}) scale(${s})">
+  <rect x="-38" y="40" width="76" height="90" rx="26" fill="${opt.shirt||'#e9eef7'}"/>
+  <rect x="-38" y="96" width="76" height="34" rx="10" fill="${opt.pants||'#6b7a99'}"/>
+  ${opt.wave?`<g class="wave"><path d="M30 62 Q52 40 60 4" stroke="${opt.shirt||'#e9eef7'}" stroke-width="17" stroke-linecap="round" fill="none"/><circle cx="61" cy="-4" r="11" fill="#f3c9a3"/></g>`:`<rect x="30" y="52" width="16" height="56" rx="8" fill="${opt.shirt||'#e9eef7'}"/>`}
+  <rect x="-46" y="52" width="16" height="56" rx="8" fill="${opt.shirt||'#e9eef7'}"/>
+  <circle cx="0" cy="0" r="40" fill="#f3c9a3"/>
+  <circle cx="-42" cy="-10" r="16" fill="#fff"/><circle cx="-36" cy="-26" r="14" fill="#fff"/><circle cx="-44" cy="6" r="12" fill="#fff"/>
+  <circle cx="42" cy="-10" r="16" fill="#fff"/><circle cx="36" cy="-26" r="14" fill="#fff"/><circle cx="44" cy="6" r="12" fill="#fff"/>
+  <path d="M-22 -18 h14 M8 -18 h14" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="-14" cy="-4" r="4.5" fill="#1d2433"/><circle cx="14" cy="-4" r="4.5" fill="#1d2433"/>
+  <path d="M-14 16 Q0 26 14 16" stroke="#1d2433" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <circle cx="-24" cy="10" r="6" fill="#f29b85" opacity=".6"/><circle cx="24" cy="10" r="6" fill="#f29b85" opacity=".6"/>
+</g>`;
+const kid = (x,y,s=1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-26" y="30" width="52" height="64" rx="18" fill="#3fa9f5"/><circle r="30" fill="#f3c9a3"/><path d="M-30 -6 Q-28 -34 0 -34 Q28 -34 30 -6 Q14 -20 -30 -6Z" fill="#5a3a22"/><circle cx="-10" cy="2" r="4" fill="#1d2433"/><circle cx="10" cy="2" r="4" fill="#1d2433"/><path d="M-10 14 Q0 22 10 14" stroke="#1d2433" stroke-width="3.5" fill="none" stroke-linecap="round"/></g>`;
+const flag = (x,y,s=1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-4" y="0" width="6" height="200" fill="#8a6a4a"/><rect x="2" y="6" width="150" height="104" fill="#fff" stroke="#d7dde8" stroke-width="2"/><rect x="2" y="18" width="150" height="14" fill="#1f5fbf"/><rect x="2" y="84" width="150" height="14" fill="#1f5fbf"/><path d="M77 40 l17 29 h-34Z M77 78 l17 -29 h-34Z" fill="none" stroke="#1f5fbf" stroke-width="4"/></g>`;
+const hut = (x,y,s=1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="0" y="40" width="170" height="90" fill="#e7a35b"/><path d="M0 40 L85 -10 L170 40Z" fill="#b5652c"/>${[20,40,60,80,100,120,140].map(v=>`<rect x="${v}" y="44" width="3" height="86" fill="#c9843f"/>`).join('')}<rect x="70" y="72" width="34" height="58" fill="#7a4520"/><rect x="18" y="62" width="34" height="28" fill="#bfe6ff" stroke="#7a4520" stroke-width="4"/><rect x="122" y="62" width="34" height="28" fill="#bfe6ff" stroke="#7a4520" stroke-width="4"/></g>`;
+const tree = (x,y,s=1,cls='') => `<g transform="translate(${x} ${y}) scale(${s})"><g class="${cls}"><rect x="-6" y="-40" width="12" height="40" fill="#8a5a30"/><circle cx="0" cy="-60" r="30" fill="#3bb36b"/><circle cx="-20" cy="-46" r="20" fill="#2e9a59"/><circle cx="20" cy="-46" r="20" fill="#46c47a"/></g></g>`;
+const book = (x,y,c,s=1,t=0) => `<g transform="translate(${x} ${y}) rotate(${t}) scale(${s})"><rect x="-14" y="-60" width="28" height="60" rx="3" fill="${c}"/><rect x="-10" y="-50" width="20" height="5" fill="#fff" opacity=".7"/></g>`;
+const plane = (x,y,s=1) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-90 0 Q-90 -18 -60 -18 H70 Q100 -18 104 0 Q100 14 70 14 H-60 Q-90 14 -90 0Z" fill="#fff" stroke="#c7d2e3" stroke-width="3"/><path d="M-10 -14 L-50 -64 H-30 L30 -14Z" fill="#3fa9f5"/><path d="M-10 12 L-40 50 H-22 L30 12Z" fill="#2b8cd8"/><path d="M60 -16 L80 -50 H92 L90 -16Z" fill="#3fa9f5"/>${[-40,-20,0,20,40].map(v=>`<circle cx="${v}" cy="-4" r="5" fill="#9fd4ff"/>`).join('')}</g>`;
+const house = (x,y,s=1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect width="130" height="100" fill="#d96b4a"/><path d="M-12 0 L65 -60 L142 0Z" fill="#7a4033"/><rect x="50" y="46" width="30" height="54" fill="#5a2f24"/><rect x="14" y="24" width="26" height="24" fill="#ffe9a8"/><rect x="90" y="24" width="26" height="24" fill="#ffe9a8"/></g>`;
+const snowy = () => `<path d="M0 330 Q200 300 400 330 T800 320 V450 H0Z" fill="#f3f7ff"/>${[60,140,600,720].map((v,i)=>`<g transform="translate(${v} ${300+i%2*10})"><path d="M0 -90 L40 0 H-40Z" fill="#2d7a52"/><path d="M0 -90 L20 -45 H-20Z" fill="#fff"/></g>`).join('')}`;
+
+// ---------- the story ----------
+const SCENES = [
+ {t:'שלום ילדים! היום נכיר איש חשוב מאוד בסיפור של ישראל: דוד בן גוריון.',
+  d:()=>sky()+sun()+dunes()+`<g class="bob">${bg(400,220,1.35,{wave:1})}</g>`},
+ {t:'דוד נולד לפני הרבה שנים, בשנת 1886, בעיירה קטנה בפולין. אז קראו לו דוד גְּרִין.',
+  d:()=>sky('#a9c7e8','#e8f1fb')+snowy()+house(140,230,1.2)+`<g class="bob">${kid(470,280,1.4)}</g>`},
+ {t:'כשדוד היה ילד, הוא חלם על ארץ ישראל. כשגדל, הוא עלה באונייה לארץ.',
+  d:()=>sky()+sun(120,80)+`<rect y="300" width="800" height="150" fill="#2b8cd8"/><path d="M0 300 Q50 290 100 300 T200 300 T300 300 T400 300 T500 300 T600 300 T700 300 T800 300" stroke="#9fd4ff" stroke-width="6" fill="none"/><g class="sail"><g transform="translate(400 250)"><path d="M-130 40 H130 L100 90 H-100Z" fill="#b5652c"/><rect x="-60" y="0" width="120" height="40" fill="#fff"/><rect x="-6" y="-90" width="10" height="90" fill="#7a4520"/><path d="M4 -86 L80 -20 H4Z" fill="#fff"/>${kid(-30,-26,.6)}</g></g>`},
+ {t:'בארץ ישראל הוא עבד בשדות, חרש וזרע. ואז בחר לעצמו שם עברי חדש: בן גוריון.',
+  d:()=>sky()+sun()+`<path d="M0 300 H800 V450 H0Z" fill="#9b6a3c"/>${[0,1,2,3,4,5,6].map(i=>`<path d="M${i*120} 300 L${i*120+60} 450" stroke="#7d5330" stroke-width="10"/>`).join('')}${[1,2,3,4,5].map(i=>tree(i*130,330,.55,'grow')).join('')}${bg(620,190,1.05,{shirt:'#ffffff',pants:'#5d6b85'})}<g transform="translate(150 120)"><rect x="-10" width="250" height="80" rx="18" fill="#fff" stroke="#ef7d32" stroke-width="5"/><text x="115" y="54" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="38" fill="#1d2433">בן גוריון</text></g>`},
+ {t:'ב־ה׳ באייר, לפני הרבה שנים, בן גוריון עמד מול כולם והכריז: קמה מדינת ישראל!',
+  d:()=>`<rect width="800" height="450" fill="#f5ead2"/><rect y="330" width="800" height="120" fill="#b5652c"/>${flag(90,70,1.2)}<g transform="translate(560 60)">${flag(0,0,1.2).replace('translate(0 0)','')}</g><rect x="300" y="250" width="200" height="120" rx="8" fill="#7a4520"/><rect x="300" y="250" width="200" height="18" fill="#5a2f24"/><g class="bob">${bg(400,150,1.1,{shirt:'#3a4766',pants:'#2b344c'})}</g><rect x="360" y="226" width="80" height="54" rx="4" fill="#fffdf2" stroke="#c9a66b" stroke-width="3"/>`},
+ {t:'בן גוריון היה ראש הממשלה הראשון של ישראל. הוא עזר לבנות את המדינה החדשה.',
+  d:()=>sky()+sun()+ground('#3bb36b',330)+`${[120,230,560,680].map((v,i)=>`<rect x="${v-40}" y="${190+i%2*30}" width="80" height="${140-i%2*30}" fill="${['#fff','#ffe9a8','#ffd7c2','#e3f0ff'][i]}" stroke="#c7d2e3" stroke-width="3"/>`).join('')}${bg(400,200,1.2,{shirt:'#3a4766',pants:'#2b344c'})}<g transform="translate(400 60)"><rect x="-150" y="-30" width="300" height="60" rx="30" fill="#ef7d32"/><text y="12" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="30" fill="#fff">ראש הממשלה</text></g>`},
+ {t:'בן גוריון אהב מאוד לקרוא ספרים. בבית שלו היו אלפי ספרים!',
+  d:()=>`<rect width="800" height="450" fill="#fbe9c6"/>${[0,1,2].map(r=>`<rect x="40" y="${70+r*110}" width="300" height="10" fill="#7a4520"/><rect x="460" y="${70+r*110}" width="300" height="10" fill="#7a4520"/>`+Array.from({length:9},(_,i)=>book(56+i*32,70+r*110,['#ef7d32','#3fa9f5','#3bb36b','#e0464a','#8e5bd6'][(i+r)%5])+book(476+i*32,70+r*110,['#3bb36b','#e0464a','#ef7d32','#8e5bd6','#3fa9f5'][(i+r)%5])).join('')).join('')}<rect y="390" width="800" height="60" fill="#c98b4f"/><g class="bob">${bg(400,250,1.15,{shirt:'#ffffff'})}</g><g transform="translate(400 330)"><path d="M-60 0 Q-30 -14 0 0 Q30 -14 60 0 V36 Q30 22 0 36 Q-30 22 -60 36Z" fill="#fff" stroke="#3fa9f5" stroke-width="4"/></g>`},
+ {t:'בן גוריון אהב את הנגב, המדבר שבדרום. הוא חלם שהמדבר יפרח ויהיו בו עצים ובתים.',
+  d:()=>sky('#ffb86b','#ffe2b0')+sun(140,90)+dunes()+[200,320,520,640,720].map((v,i)=>tree(v,350+i%2*20,.7,'grow')).join('')+bg(420,230,1.1,{shirt:'#ffffff',pants:'#a0896a'})},
+ {t:'כשהיה מבוגר, הוא עבר לגור בקיבוץ שְׂדֵה בּוֹקֵר שבנגב, בצריף קטן ופשוט.',
+  d:()=>sky()+sun()+dunes()+hut(110,200,1.35)+bg(560,230,1.05,{shirt:'#ffffff',pants:'#a0896a'})+`<g transform="translate(700 340)"><ellipse rx="32" ry="20" fill="#fff"/><circle cx="-28" cy="-10" r="12" fill="#fff"/><circle cx="-30" cy="-12" r="3" fill="#1d2433"/><rect x="-18" y="14" width="6" height="18" fill="#555"/><rect x="12" y="14" width="6" height="18" fill="#555"/></g>`},
+ {t:'דבר מצחיק: בן גוריון אהב להתעמל, ואפילו עמד על הראש על חוף הים!',
+  d:()=>sky()+sun()+`<rect y="250" width="800" height="70" fill="#2b8cd8"/><path d="M0 310 Q200 290 400 310 T800 300 V450 H0Z" fill="#f6dc8f"/><g transform="translate(400 250) rotate(180)"><g class="bob">${bg(0,0,1.15,{shirt:'#ffffff',pants:'#1f5fbf'})}</g></g>`},
+ {t:'היום שדה התעופה הגדול של ישראל נקרא על שמו: נמל התעופה בן גוריון. עכשיו נבדוק מה זכרנו!',
+  d:()=>sky()+sun()+`<rect y="340" width="800" height="110" fill="#8a96a8"/><path d="M0 395 H800" stroke="#fff" stroke-width="8" stroke-dasharray="50 30"/><g class="fly">${plane(470,200,1.4)}</g>${bg(140,250,1,{wave:1})}`}
+];
+
+const svg = document.getElementById('scene'), cap = document.getElementById('cap'), scn = document.getElementById('scn'), dots = document.getElementById('dots');
+let idx = 0, playing = false, timer = null, voiceOn = true;
+dots.innerHTML = SCENES.map((_,i)=>`<i data-i="${i}" title="תמונה ${i+1}"></i>`).join('');
+const snd = new Audio();
+function hush(){ try{ snd.onended=null; snd.onerror=null; snd.pause(); }catch(e){} }
+function play(key, onend){
+  hush(); if(!voiceOn||REC) return false;
+  try{ snd.src='audio/'+key+'.mp3'; snd.onended=()=>{ if(onend) onend(); }; snd.onerror=()=>{ if(onend) onend(); };
+    const pr=snd.play(); if(pr) pr.catch(()=>{ if(onend) setTimeout(onend,6000); }); return true; }catch(e){ return false; }
+}
+const DURS = (P.get('durs')||'').split(',').map(Number);
+function show(i){
+  idx = Math.max(0, Math.min(SCENES.length-1, i));
+  svg.innerHTML = SCENES[idx].d(); cap.textContent = SCENES[idx].t; scn.textContent = `${idx+1} / ${SCENES.length}`;
+  [...dots.children].forEach((d,k)=>d.classList.toggle('on',k===idx));
+}
+function go(i){
+  clearTimeout(timer);
+  if(i>=SCENES.length){ playing=false; document.getElementById('play').textContent='▶ נגן שוב'; return; }
+  show(i);
+  if(REC){ if(i===0) window.__t0=Date.now(); timer=setTimeout(()=>go(idx+1), DURS[idx]||9000); return; }
+  const spoke = play('s'+idx, ()=>{ if(playing) timer=setTimeout(()=>go(idx+1),1200); });
+  if(playing && !spoke) timer=setTimeout(()=>go(idx+1), Math.max(7000, SCENES[idx].t.length*95));
+}
+document.getElementById('play').onclick = e => {
+  if(playing){ playing=false; clearTimeout(timer); hush(); e.target.textContent='▶ המשך'; return; }
+  playing=true; e.target.textContent='❚❚ עצירה'; go(idx>=SCENES.length-1?0:idx);
+};
+document.getElementById('prev').onclick = () => go(idx-1);
+document.getElementById('next').onclick = () => go(idx+1);
+document.getElementById('voice').onclick = e => { voiceOn=!voiceOn; e.target.textContent = 'קריינות: '+(voiceOn?'פועלת':'כבויה'); if(!voiceOn) hush(); };
+dots.onclick = e => { if(e.target.dataset.i) go(+e.target.dataset.i); };
+show(0);
+if (REC) { playing = true; setTimeout(()=>go(0), 1200); }
+
+// ---------- quiz ----------
+const ic = {
+ declare:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#fbe9c6"/>${flag(30,20,.55)}<g>${bg(110,70,.55,{shirt:'#3a4766'})}</g></svg>`,
+ ball:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#cfeec0"/><circle cx="80" cy="80" r="44" fill="#fff" stroke="#1d2433" stroke-width="4"/><path d="M80 58 l20 14 -8 24 h-24 l-8 -24Z" fill="#1d2433"/></svg>`,
+ rocket:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#dbe4ff"/><path d="M80 20 Q110 50 104 110 H56 Q50 50 80 20Z" fill="#fff" stroke="#8e5bd6" stroke-width="4"/><circle cx="80" cy="64" r="12" fill="#3fa9f5"/><path d="M60 110 L80 140 L100 110Z" fill="#ef7d32"/></svg>`,
+ pm:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#ffe3cf"/>${bg(80,62,.55,{shirt:'#3a4766'})}<rect x="22" y="128" width="116" height="24" rx="12" fill="#ef7d32"/><text x="80" y="146" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="15" fill="#fff">ראש הממשלה</text></svg>`,
+ bus:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#e3f0ff"/><rect x="20" y="50" width="120" height="66" rx="12" fill="#3bb36b"/>${[34,62,90,118].map(x=>`<rect x="${x-8}" y="60" width="20" height="20" fill="#bfe6ff"/>`).join('')}<circle cx="48" cy="118" r="12" fill="#1d2433"/><circle cx="112" cy="118" r="12" fill="#1d2433"/></svg>`,
+ doctor:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#e8f7f4"/><rect x="50" y="40" width="60" height="80" rx="14" fill="#fff" stroke="#aac" stroke-width="3"/><path d="M80 60 v40 M60 80 h40" stroke="#e0464a" stroke-width="12"/></svg>`,
+ desert:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#bfe6ff"/><circle cx="120" cy="40" r="18" fill="#ffd23f"/><path d="M0 110 Q50 80 90 105 T160 100 V160 H0Z" fill="#f6c453"/>${tree(50,120,.45)}</svg>`,
+ snow:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#cfe1f5"/><path d="M10 130 L60 50 L110 130Z" fill="#fff" stroke="#9db4cf" stroke-width="3"/><path d="M70 130 L115 70 L155 130Z" fill="#f3f7ff" stroke="#9db4cf" stroke-width="3"/></svg>`,
+ sea:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#bfe6ff"/><rect y="80" width="160" height="80" rx="0" fill="#2b8cd8"/><path d="M0 90 Q20 80 40 90 T80 90 T120 90 T160 90" stroke="#fff" stroke-width="5" fill="none"/></svg>`,
+ hut:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#ffe9b8"/>${hut(18,50,.72)}</svg>`,
+ palace:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#efe1ff"/><rect x="30" y="60" width="100" height="70" fill="#d9b8ff"/><rect x="20" y="40" width="26" height="90" fill="#b98af0"/><rect x="114" y="40" width="26" height="90" fill="#b98af0"/><path d="M20 40 L33 20 L46 40 M114 40 L127 20 L140 40" fill="#ffd23f"/><rect x="68" y="96" width="24" height="34" fill="#7a4fb5"/></svg>`,
+ tent:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#ffe0e0"/><path d="M20 130 L80 30 L140 130Z" fill="#e0464a"/><path d="M50 130 L80 30 L110 130Z" fill="#fff"/><path d="M70 130 L80 90 L90 130Z" fill="#7a2a2a"/></svg>`,
+ books:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#fbe9c6"/>${['#ef7d32','#3fa9f5','#3bb36b','#e0464a'].map((c,i)=>book(40+i*26,130,c,1.15)).join('')}</svg>`,
+ tv:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#e3e6ee"/><rect x="24" y="36" width="112" height="76" rx="10" fill="#1d2433"/><rect x="32" y="44" width="96" height="60" rx="4" fill="#3fa9f5"/><path d="M60 130 h40 M80 112 v18" stroke="#1d2433" stroke-width="6"/></svg>`,
+ comics:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#fff3a8"/><rect x="26" y="30" width="108" height="100" rx="8" fill="#fff" stroke="#1d2433" stroke-width="4"/><path d="M80 30 v100 M26 80 h108" stroke="#1d2433" stroke-width="4"/><circle cx="52" cy="56" r="12" fill="#e0464a"/><circle cx="108" cy="104" r="12" fill="#3fa9f5"/></svg>`,
+ green:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#d8f3e2"/><text x="80" y="92" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="34" fill="#1d2433">גרין</text></svg>`,
+ cohen:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#e3f0ff"/><text x="80" y="92" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="34" fill="#1d2433">כהן</text></svg>`,
+ levi:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#ffe3cf"/><text x="80" y="92" text-anchor="middle" font-family="Rubik" font-weight="800" font-size="34" fill="#1d2433">לוי</text></svg>`,
+ airport:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#bfe6ff"/>${plane(80,80,.6)}</svg>`,
+ zoo:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#d8f3e2"/><ellipse cx="80" cy="100" rx="40" ry="26" fill="#c9a36b"/><rect x="98" y="30" width="14" height="70" fill="#c9a36b"/><circle cx="105" cy="30" r="12" fill="#c9a36b"/></svg>`,
+ pool:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#e3f0ff"/><rect x="24" y="50" width="112" height="70" rx="12" fill="#3fa9f5"/><path d="M34 80 Q50 70 66 80 T98 80 T130 80" stroke="#fff" stroke-width="5" fill="none"/></svg>`,
+ head:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#fff3d0"/><g transform="translate(80 72) rotate(180)">${bg(0,0,.5,{pants:'#1f5fbf'})}</g></svg>`,
+ jump:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#e3f0ff"/>${kid(80,60,.9)}<path d="M40 140 Q80 120 120 140" stroke="#3fa9f5" stroke-width="5" fill="none"/></svg>`,
+ dance:`<svg viewBox="0 0 160 160"><rect width="160" height="160" rx="20" fill="#ffe0f0"/>${kid(80,60,.9)}<path d="M30 40 l8 8 M130 40 l-8 8 M28 90 h10 M122 90 h10" stroke="#e0464a" stroke-width="5" stroke-linecap="round"/></svg>`
+};
+const Q = [
+ {q:'מה עשה בן גוריון ביום שקמה המדינה?', o:[['declare','הכריז על המדינה'],['ball','שיחק כדורגל'],['rocket','טס לירח']], a:0},
+ {q:'איזה תפקיד היה לבן גוריון?', o:[['bus','נהג אוטובוס'],['pm','ראש הממשלה הראשון'],['doctor','רופא']], a:1},
+ {q:'איזה מקום בארץ בן גוריון אהב הכי הרבה?', o:[['sea','הים'],['snow','הר מושלג'],['desert','הנגב, המדבר']], a:2},
+ {q:'איפה בן גוריון גר בשדה בוקר?', o:[['hut','בצריף קטן'],['palace','בארמון'],['tent','באוהל קרקס']], a:0},
+ {q:'מה בן גוריון אהב מאוד לקרוא?', o:[['comics','קומיקס'],['tv','טלוויזיה'],['books','ספרים']], a:2},
+ {q:'מה היה שם המשפחה של דוד כשהיה ילד?', o:[['cohen','כהן'],['green','גרין'],['levi','לוי']], a:1},
+ {q:'מה נקרא היום על שמו של בן גוריון?', o:[['zoo','גן חיות'],['airport','שדה התעופה'],['pool','בריכה']], a:1},
+ {q:'איזה תרגיל מצחיק עשה בן גוריון על חוף הים?', o:[['jump','קפיצה'],['head','עמידת ראש'],['dance','ריקוד']], a:1}
+];
+document.getElementById('anslist').innerHTML = Q.map(x=>`<li>${x.q} <b>${x.o[x.a][1]}</b></li>`).join('');
+const qwrap = document.getElementById('qwrap');
+let qi = 0, score = 0, tried = false, quizStarted = false;
+function star(on){ return `<b><svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 2l3 7 7 .6-5.3 4.6L18.4 22 12 18l-6.4 4 1.7-7.8L2 9.6 9 9z" fill="${on?'#ffc21a':'var(--line)'}"/></svg></b>`; }
+function renderQ(){
+  if (qi >= Q.length) {
+    qwrap.innerHTML = `<div class="done"><svg viewBox="0 0 800 300" style="width:min(100%,640px)">${sky()}${sun()}${dunes().replace(/300|340/g,m=>m-60)}<g transform="translate(0 -60)">${bg(400,200,1.1,{wave:1})}</g></svg><p class="qtext">כל הכבוד! קיבלתם ${score} כוכבים מתוך ${Q.length}</p><div class="stars">${Q.map((_,k)=>star(k<score)).join('')}</div><div class="bar"><button class="btn" id="again">לשחק שוב</button><button class="btn alt" data-goto="game">למשחק הבא</button></div></div>`;
+    play('done');
+    document.getElementById('again').onclick=()=>{qi=0;score=0;renderQ();};
+    return;
+  }
+  tried = false; const x = Q[qi];
+  qwrap.innerHTML = `<div class="qhead"><span style="font-weight:800;font-size:20px">שאלה ${qi+1} מתוך ${Q.length}</span><div class="stars">${Q.map((_,k)=>star(k<score)).join('')}</div></div>
+   <p class="qtext">${x.q}</p>
+   <div class="opts">${x.o.map((o,k)=>`<button class="opt" data-k="${k}">${ic[o[0]]}<span>${k+1}. ${o[1]}</span></button>`).join('')}</div>
+   <p class="fb" id="fb"></p>
+   <div class="bar"><button class="btn alt" id="sayq">הקרא את השאלה</button></div>`;
+  qwrap.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
+    const k=+b.dataset.k, fb=document.getElementById('fb');
+    if (b.classList.contains('ok')) return;
+    if (k===x.a){ b.classList.add('ok'); if(!tried) score++; fb.textContent='נכון מאוד! ⭐'; fb.style.color='var(--leaf)'; play('ok'); setTimeout(()=>{qi++;renderQ();},2200); }
+    else { b.classList.add('no'); tried=true; fb.textContent='כמעט! נסו שוב'; fb.style.color='#e0464a'; play('no'); }
+  });
+  document.getElementById('sayq').onclick=()=>play('q'+qi);
+  if(quizStarted) play('q'+qi);
+}
+renderQ();
+
+// ---------- ordering game ----------
+const STEPS = [
+ {t:'דוד נולד בפולין', s:`<svg viewBox="0 0 160 160">${sky('#a9c7e8','#e8f1fb')}${house(20,70,.6)}${kid(115,90,.8)}</svg>`},
+ {t:'הפליג באונייה לארץ ישראל', s:`<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#bfe6ff"/><rect y="100" width="160" height="60" fill="#2b8cd8"/><path d="M20 90 H140 L120 120 H40Z" fill="#b5652c"/><rect x="76" y="30" width="6" height="60" fill="#7a4520"/><path d="M82 34 L124 80 H82Z" fill="#fff"/></svg>`},
+ {t:'הכריז על מדינת ישראל', s:`<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#f5ead2"/>${flag(40,14,.65)}</svg>`},
+ {t:'גר בצריף בנגב', s:`<svg viewBox="0 0 160 160"><rect width="160" height="160" fill="#bfe6ff"/><path d="M0 110 Q80 90 160 110 V160H0Z" fill="#f6c453"/>${hut(22,52,.68)}</svg>`}
+];
+const slots = document.getElementById('slots'), pool = document.getElementById('pool'), gfb = document.getElementById('gfb');
+let placed, sel;
+function resetGame(){
+  placed=[null,null,null,null]; sel=null; gfb.textContent='';
+  const order=[2,0,3,1];
+  pool.innerHTML = order.map(i=>`<button class="card" data-i="${i}">${STEPS[i].s}<span>${STEPS[i].t}</span></button>`).join('');
+  slots.innerHTML = [0,1,2,3].map(n=>`<div class="slot" data-n="${n}"><span class="n">${n+1}</span></div>`).join('');
+}
+pool.onclick = e => { const c=e.target.closest('.card'); if(!c) return; pool.querySelectorAll('.card').forEach(x=>x.classList.remove('sel')); c.classList.add('sel'); sel=c; gfb.textContent='עכשיו לחצו על המספר הנכון'; gfb.style.color='var(--ink)'; };
+slots.onclick = e => {
+  const s=e.target.closest('.slot'); if(!s||!sel) return; const n=+s.dataset.n, i=+sel.dataset.i;
+  if (placed[n]!==null) return;
+  if (i===n){ placed[n]=i; sel.classList.remove('sel'); s.appendChild(sel); sel=null; gfb.textContent='נכון!'; gfb.style.color='var(--leaf)'; play('gok');
+    if (placed.every(v=>v!==null)){ gfb.textContent='מעולה! סידרתם את כל הסיפור של בן גוריון!'; play('gdone'); } }
+  else { gfb.textContent='לא בדיוק, מה קרה קודם?'; gfb.style.color='#e0464a'; play('gno'); }
+};
+document.getElementById('greset').onclick = resetGame;
+resetGame();
+
+// ---------- tabs ----------
+const tabs = [...document.querySelectorAll('nav button')];
+function tab(name){ tabs.forEach(b=>b.setAttribute('aria-selected', b.dataset.tab===name)); ['video','quiz','game','teach'].forEach(id=>document.getElementById(id).hidden = id!==name); if(name!=='video'){playing=false;clearTimeout(timer);hush(); document.getElementById('play').textContent='▶ המשך';}
+  if(name==='quiz'){ quizStarted=true; if(qi<Q.length) play('q'+qi); }
+  if(name==='game') play('game'); }
+tabs.forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+document.addEventListener('click', e=>{ const g=e.target.closest('[data-goto]'); if(g) tab(g.dataset.goto); });
+document.addEventListener('keydown', e=>{ if(document.getElementById('video').hidden) return; if(e.key==='ArrowLeft') go(idx+1); if(e.key==='ArrowRight') go(idx-1); });
+}
+</script>
+
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}</script>
+</body>
+</html>
