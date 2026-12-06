@@ -170,6 +170,25 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .summary{background:var(--soft);border-radius:18px;padding:16px;margin:6px 0 14px}
 .summary div{display:flex;justify-content:space-between;padding:3px 0}
 .hide{display:none!important}
+.mic{flex:none;width:44px;height:44px;border-radius:14px;background:var(--pri);color:#fff;display:grid;place-items:center}
+.mic svg,.btn svg{width:22px;height:22px}
+.listen{text-align:center;padding:26px 0 0}
+.micbig{width:112px;height:112px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;margin:0 auto 18px;animation:pulse 1.4s ease-out infinite}
+.micbig svg{width:46px;height:46px}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(19,163,123,.5)}100%{box-shadow:0 0 0 26px rgba(19,163,123,0)}}
+.vlive{font-size:20px;font-weight:600;min-height:60px;padding:0 8px}
+.vtext{width:100%;border:0;border-radius:14px;background:var(--field);padding:12px 14px;font-size:17px;outline:none;resize:vertical}
+.vtext:focus{box-shadow:0 0 0 2px var(--pri)}
+.vheard{background:var(--field);border-radius:14px;padding:10px 14px;margin:12px 0 6px;font-size:15px}
+.vrow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.vrow .n{flex:1;min-width:0}
+.vrow .n small{display:block;color:var(--mute);font-size:12.5px}
+.vrow.unk{background:var(--warn-soft);border-radius:12px;padding:10px;margin-top:6px;border:0}
+.mini{display:flex;align-items:center;gap:4px}
+.mini button{width:34px;height:34px;border-radius:10px;background:var(--field);font-size:18px;font-weight:700}
+.mini b{min-width:34px;text-align:center}
+.vk{width:76px;height:40px;border:0;border-radius:10px;background:var(--card);text-align:center;font-size:16px;outline:none}
+.vk:focus{box-shadow:0 0 0 2px var(--pri)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -186,7 +205,7 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 
 <div class="scrim" id="scrim"></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="הוספה">
- <div class="hd"><div class="grab"></div><div class="seg" id="sheetTabs"></div></div>
+ <div class="hd"><div class="grab"></div><div class="row"><div class="seg" id="sheetTabs" style="flex:1"></div><button class="mic" id="micBtn" data-act="voice" aria-label="הקלטה קולית"></button></div></div>
  <div class="bd" id="sheetBody"></div>
  <div class="ft hide" id="sheetFoot"></div>
 </section>
@@ -329,6 +348,7 @@ function verdict(s){
 let tab='today',view=today(),sheet=null; // sheet: {tab,q,food,qty,meal,ex,min,w,custom}
 const icon={
  sliders:'<svg class="i" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+ mic:'<svg class="i" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
  back:'<svg class="i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'};
 
 /* ---------- views ---------- */
@@ -352,7 +372,7 @@ function todayView(){
  return `
  <header class="top">
   <div><h1>${isToday?greet():dayLabel(view)}</h1><div class="sub">${dateLong(view)}${st>1?` · 🔥 ${st} ימים ברצף`:''}</div></div>
-  <button class="ibtn" data-act="settings" aria-label="הגדרות">${icon.sliders}</button>
+  <div class="row" style="gap:2px"><button class="ibtn" data-act="voice" aria-label="הקלטה קולית" style="color:var(--pri-ink)">${icon.mic}</button><button class="ibtn" data-act="settings" aria-label="הגדרות">${icon.sliders}</button></div>
  </header>
  <div class="daynav">
   <button data-act="day" data-n="-1" aria-label="יום קודם">→</button>
@@ -554,14 +574,14 @@ function setupView(isSettings){
 /* ---------- sheet ---------- */
 function openSheet(t){
  const w=Object.keys(S.weights).sort().at(-1);
- sheet={tab:t||'food',q:'',food:null,qty:1,meal:defaultMeal(),ex:null,min:30,w:S.weights[view]??(w?S.weights[w]:S.profile.start),custom:null};
+ sheet={tab:t||'food',q:'',food:null,qty:1,meal:defaultMeal(),ex:null,min:30,w:S.weights[view]??(w?S.weights[w]:S.profile.start),custom:null,voice:null};
  history.pushState({tab,sheet:1},'');
  $('#sheet').classList.add('on');$('#scrim').classList.add('on');
  renderSheet();
- if(sheet.tab==='food')setTimeout(()=>$('#q')?.focus({preventScroll:true}),260);
+ if(sheet.tab==='food')setTimeout(()=>sheet&&!sheet.voice&&$('#q')?.focus({preventScroll:true}),260);
 }
 function closeSheet(fromPop){
- if(!sheet)return;sheet=null;
+ if(!sheet)return;sheet=null;abortVoice();
  $('#sheet').classList.remove('on');$('#scrim').classList.remove('on');
  document.activeElement?.blur();
  if(!fromPop&&history.state?.sheet)history.back();
@@ -579,6 +599,8 @@ function renderSheet(){
  if(!sheet)return;
  const s=sheet,foot=$('#sheetFoot');
  $('#sheetTabs').innerHTML=[['food','🍽️ אוכל'],['ex','🏃 ספורט'],['weight','⚖️ משקל']].map(([v,l])=>`<button data-act="stab" data-t="${v}" aria-pressed="${s.tab===v}">${l}</button>`).join('');
+ $('#micBtn').innerHTML=icon.mic;$('#micBtn').classList.toggle('hide',!!s.voice);
+ if(s.voice){$('#sheetTabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));const V=voiceBody();$('#sheetBody').innerHTML=V.body;foot.innerHTML=V.ft;foot.classList.toggle('hide',!V.ft);return}
  let body='',ft='';
  const when=view===today()?'':` · ${dayLabel(view)}`;
  if(s.tab==='food'&&s.custom){
@@ -645,7 +667,7 @@ const A={
  goday:el=>{view=el.dataset.k;go('today')},
  water:el=>{const d=useDay(view),n=+el.dataset.n;d.water=d.water===n?n-1:n;save();render()},
  open:el=>openSheet(el.dataset.t),
- stab:el=>{sheet.tab=el.dataset.t;sheet.food=null;sheet.custom=null;renderSheet()},
+ stab:el=>{abortVoice();sheet.voice=null;sheet.tab=el.dataset.t;sheet.food=null;sheet.custom=null;renderSheet()},
  pickFood:el=>{const src=el.dataset.src,i=+el.dataset.i;sheet.food=src==='f'?FOODS[i]:src==='c'?S.custom[i]:recents()[i];sheet.qty=1;renderSheet()},
  unsel:()=>{sheet.food=null;sheet.custom=null;renderSheet()},
  custom:()=>{sheet.custom={n:sheet.q,k:'',p:''};renderSheet();setTimeout(()=>sheet&&$(sheet.q?'#ck':'#cn')?.focus(),50)},
@@ -680,6 +702,193 @@ const A={
  import:()=>$('#importFile').click(),
  reset:()=>{if(confirm('למחוק את כל הנתונים? אי אפשר לבטל.')){localStorage.removeItem(KEY);location.reload()}}
 };
+/* ---------- voice logging ---------- */
+// spoken aliases per food name (normalised: no geresh/quotes)
+const ALIAS={
+'פרוסת לחם מלא':['לחם מלא','פרוסות לחם מלא','פרוסת לחם מלא','לחם כוסמין','לחם שיפון','לחם קל'],
+'פרוסת לחם לבן':['לחם','פרוסת לחם','פרוסות לחם','לחם לבן','פרוסה','פרוסות'],
+'פיתה':['פיתה','פיתות','לאפה'],'לחמנייה':['לחמנייה','לחמניה','לחמניות','בייגל'],
+'פריכיית אורז':['פריכייה','פריכיה','פריכיות','פריכית','פריכיית','פריכיות אורז'],
+'קורנפלקס עם חלב':['קורנפלקס','דגני בוקר'],'שיבולת שועל':['שיבולת שועל','קוואקר','דייסה','דייסת שיבולת שועל'],'גרנולה':['גרנולה'],
+'ביצה קשה':['ביצה','ביצים','ביצה קשה','ביצים קשות','ביצה רכה'],'חביתה / ביצת עין':['חביתה','חביתות','ביצת עין','ביצי עין','ביצה מקושקשת','ביצים מקושקשות'],
+'שקשוקה':['שקשוקה'],'קוטג 5%':['קוטג','גביע קוטג','קוטג 5'],'גבינה לבנה 5%':['גבינה לבנה','גבינה רכה','שמנת'],
+'גבינה צהובה':['גבינה צהובה','צהובה','פרוסות גבינה','פרוסת גבינה'],'גבינה בולגרית 5%':['בולגרית','גבינה בולגרית','פטה','צפתית','גבינה מלוחה'],
+'יוגורט 3%':['יוגורט','לבן','אשל','ביו'],'יוגורט חלבון':['יוגורט חלבון','מעדן חלבון','יוגורט פרו','פרו','יופלה גו'],
+'שייק חלבון (עם מים)':['שייק חלבון','אבקת חלבון','שייק'],'חלב':['חלב','כוס חלב'],
+'קפה עם חלב':['קפה','קפה עם חלב','הפוך','קפה הפוך','קפוצינו','לאטה','נס קפה','נס'],'קפה שחור / תה':['קפה שחור','שחור','אספרסו','תה','תה ירוק','קפה בלי חלב'],
+'שוקו':['שוקו','קקאו'],
+'חזה עוף':['חזה עוף','עוף','חזה','עוף בגריל','חזה עוף בגריל','עוף צלוי'],'פרגית':['פרגית','פרגיות','שוקיים','כרעיים','שוק עוף'],
+'שניצל':['שניצל','שניצלים','שניצלונים'],'קציצות בקר':['קציצות','קציצה','קבב','קבבים'],'סטייק':['סטייק','אנטריקוט','בשר','בשר בקר'],
+'סלמון':['סלמון','סלומון'],'דג לבן (אמנון/דניס)':['דג','דגים','דניס','אמנון','לברק','מושט','בורי'],'טונה במים':['טונה','טונה במים','סלט טונה'],'טונה בשמן':['טונה בשמן'],
+'אורז':['אורז','אורז לבן','אורז מלא'],'פסטה':['פסטה','ספגטי','מקרוני','פנה','נודלס','אטריות'],'קוסקוס / פתיתים':['קוסקוס','פתיתים'],
+'קינואה / בורגול':['קינואה','בורגול','כוסמת'],'תפוח אדמה':['תפוח אדמה','תפוחי אדמה','פירה','תפוא'],'בטטה':['בטטה','בטטות'],
+'צ׳יפס':['ציפס'],'עדשים':['עדשים','מרק עדשים','מג דרה','מגדרה'],'חומוס / שעועית מבושלים':['שעועית','חומוס מבושל','גרגירי חומוס','אפונה'],
+'סלט ירקות (עם כפית שמן)':['סלט','סלט ירקות','סלט ישראלי','סלט קצוץ'],'סלט ירקות בלי שמן':['סלט בלי שמן','ירקות','ירקות חתוכים','מלפפון','מלפפונים','עגבנייה','עגבניות','גזר','פלפל'],
+'ירקות מבושלים / מוקפצים':['ירקות מוקפצים','ירקות מבושלים','ירקות בתנור','מוקפץ ירקות','ירקות צלויים'],
+'מרק ירקות':['מרק','מרק ירקות'],'מרק עוף':['מרק עוף'],
+'חומוס (ממרח)':['חומוס','ממרח חומוס'],'טחינה':['טחינה'],'אבוקדו':['אבוקדו'],'שמן זית':['שמן זית','שמן'],
+'אגוזים / שקדים':['אגוזים','שקדים','קשיו','פיסטוק','בוטנים','אגוזי מלך','פקאן','גרעינים'],
+'תפוח':['תפוח','תפוחים','תפוח עץ','אגס','אפרסק','נקטרינה'],'בננה':['בננה','בננות'],'תפוז / קלמנטינות':['תפוז','תפוזים','קלמנטינה','קלמנטינות','מנדרינה'],
+'ענבים':['ענבים','דובדבנים','תותים','פירות יער'],'אבטיח / מלון':['אבטיח','מלון'],'תמרים':['תמר','תמרים'],
+'פלאפל בפיתה':['פלאפל','פלאפל בפיתה','מנת פלאפל'],'שווארמה בפיתה':['שווארמה','שווארמה בפיתה','שווארמה בלאפה'],'סביח':['סביח'],
+'צלחת חומוס (מסעדה)':['צלחת חומוס','מנת חומוס','חומוסייה'],'המבורגר':['המבורגר','בורגר'],'פיצה':['פיצה','משולש פיצה','משולשי פיצה','משולשים'],
+'טוסט גבינה':['טוסט','טוסט גבינה'],'סושי':['סושי'],'בורקס':['בורקס','בורקסים','מאפה'],'עוגה':['עוגה','פרוסת עוגה','עוגת שוקולד'],
+'עוגייה':['עוגייה','עוגיה','עוגיות','ביסקוויט','ביסקוויטים'],'שוקולד':['שוקולד','קוביות שוקולד','קוביית שוקולד'],'גלידה':['גלידה','כדור גלידה','כדורי גלידה','ארטיק'],
+'במבה / ביסלי':['במבה','ביסלי','צ יפס שקית','חטיף מלוח'],'חטיף חלבון':['חטיף חלבון'],'חטיף דגנים':['חטיף','חטיף דגנים','חטיף אנרגיה'],
+'קולה / משקה ממותק':['קולה','קוקה קולה','משקה מתוק','משקה ממותק','ספרייט','פאנטה'],'משקה זירו / סודה':['זירו','קולה זירו','דיאט','סודה','מים מוגזים','קולה דיאט'],
+'מיץ תפוזים':['מיץ','מיץ תפוזים','מיץ טבעי'],'בירה':['בירה','בירות'],'יין':['יין','כוס יין']};
+const EXALIAS=[['הליכה','הלכתי','צעדתי','טיול','הליכה רגילה','טיילתי'],['הליכה מהירה','הלכתי מהר','הליכה נמרצת','הלכתי הליכה מהירה','הליכה מהירה של'],
+['ריצה','רצתי','גוגינג','ריצה קלה'],['אופניים','רכבתי','אופני כושר','ספינינג','רכבתי על אופניים'],['שחייה','שחיה','שחיתי','בריכה'],
+['אימון כוח','חדר כושר','משקולות','התאמנתי','אימון','בחדר כושר'],['hiit','קרוספיט','אינטרוולים','אימון hiit'],['כדורגל','כדורסל','שיחקתי כדורגל','שיחקתי כדורסל'],
+['טניס','פאדל','שיחקתי טניס','שיחקתי פאדל'],['יוגה','פילאטיס'],['ריקוד','רקדתי','זומבה','ריקודים'],['מדרגות','עליתי מדרגות','עליית מדרגות']];
+const KMMIN=[12,10,6,3,30,0,0,0,0,0,0,0]; // minutes per km, per EX index
+const NUMW={'אחד':1,'אחת':1,'שתיים':2,'שניים':2,'שתי':2,'שני':2,'שלוש':3,'שלושה':3,'שלושת':3,'ארבע':4,'ארבעה':4,'ארבעת':4,'חמש':5,'חמישה':5,'חמשת':5,'שש':6,'שישה':6,'שבע':7,'שבעה':7,'שמונה':8,'תשע':9,'תשעה':9,'עשר':10,'עשרה':10,'עשרים':20,'שלושים':30,'ארבעים':40,'חמישים':50,'שישים':60,'שבעים':70,'שמונים':80,'תשעים':90};
+const STOP=new Set('אכלתי שתיתי אכלנו היום הבוקר בבוקר בוקר בצהריים צהריים צהרים בערב ערב בלילה לילה ארוחת ארוחה עם של גם וגם ועוד עוד קצת קטן קטנה קטנות גדול גדולה גדולות מנה מנות כוס כוסות כוסית יחידה יחידות חתיכה חתיכות אחרי לפני ואז אז היה הייתה עשיתי דקות דקה שעה שעות שעתיים חצי רבע גרם קמ קילומטר קילומטרים קילו אני לי זה וזהו בערך כמעט לבד בבית במסעדה פלוס ועם בלי וגם בנוסף נשנוש נשנשתי ביחד אמא אבא שלי שלה שלו ביתי ביתית אמא של הרבה מלא קערה קערת צלחת בקבוק פחית שקית'.split(' '));
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const vn=s=>s.replace(/["'׳״`]/g,'');
+function wordNums(t){ // "שלושים וחמש דקות" -> "35 דקות", "78 נקודה 4" -> "78.4"
+ let tk=t.split(' '),out=[];
+ for(let i=0;i<tk.length;i++){let w=tk[i],pre='';
+  if(!(w in NUMW)&&/^[ו]/.test(w)&&w.slice(1) in NUMW){pre='';w=w.slice(1)}
+  if(w in NUMW){let v=NUMW[w];const nx=tk[i+1]||'';
+   if(v>=20&&nx.startsWith('ו')&&nx.slice(1) in NUMW&&NUMW[nx.slice(1)]<10){v+=NUMW[nx.slice(1)];i++}
+   out.push(pre+v)}else out.push(tk[i])}
+ return out.join(' ').replace(/(\d+)\s*נקודה\s*(\d+)/g,'$1.$2').replace(/(\d+)\s+וחצי/g,(m,a)=>String(+a+0.5));
+}
+function voiceKeys(){
+ const keys=[];
+ const add=(k,item)=>{k=vn(k).toLowerCase().trim();if(k.length>=2)keys.push({k,item})};
+ FOODS.forEach(f=>{add(f.n,{t:'food',f});(ALIAS[vn(f.n)]||ALIAS[f.n]||[]).forEach(a=>add(a,{t:'food',f}))});
+ S.custom.forEach(f=>add(f.n,{t:'food',f}));
+ recents().forEach(f=>add(f.n,{t:'food',f}));
+ EXALIAS.forEach((al,i)=>{add(EX[i].n,{t:'ex',i});al.forEach(a=>add(a,{t:'ex',i}))});
+ ['מים','כוס מים','כוסות מים','בקבוק מים'].forEach(a=>add(a,{t:'water'}));
+ return keys;
+}
+function parseSpeech(raw){
+ let t=' '+wordNums(vn(raw.toLowerCase()).replace(/(?<!\d)[.,!?;:]|[.,!?;:](?!\d)/g,' ').replace(/[\-–\/()]/g,' ').replace(/\s+/g,' ').trim())+' ';
+ const items=[],used=[];
+ // weight
+ const wm=t.match(/(?:שוקל|שוקלת|שקלתי|נשקלתי|משקל|המשקל)\D{0,12}?(\d{2,3}(?:\.\d+)?)/);
+ if(wm&&+wm[1]>30&&+wm[1]<300){items.push({t:'w',w:Math.round(+wm[1]*10)/10});used.push([wm.index,wm.index+wm[0].length])}
+ // all key matches, keep longest non-overlapping
+ const found=[];
+ for(const {k,item} of voiceKeys()){const re=new RegExp('(?<=\\s)[והבלשמכ]{0,2}'+reEsc(k)+'(?=\\s)','g');let m;
+  while((m=re.exec(t)))found.push({s:m.index,e:m.index+m[0].length,len:k.length,item})}
+ found.sort((a,b)=>b.len-a.len||a.s-b.s);
+ const hits=[],ov=(s,e)=>used.some(([a,b])=>s<b&&e>a);
+ for(const f of found)if(!ov(f.s,f.e)){hits.push(f);used.push([f.s,f.e])}
+ hits.sort((a,b)=>a.s-b.s);
+ hits.forEach((h,i)=>{
+  const before=t.slice(i?hits[i-1].e:0,h.s).trim().split(' ').slice(-3),after=t.slice(h.e,hits[i+1]?.s??t.length);
+  if(h.item.t==='ex'){let min=null;const a=after;let m;
+   if((m=a.match(/(\d+(?:\.\d+)?)\s*(?:דקות|דקה|דק)/)))min=+m[1];
+   else if((m=a.match(/(\d+(?:\.\d+)?)\s*(?:קמ|קילומטר|קילומטרים|קילו)/))&&KMMIN[h.item.i])min=+m[1]*KMMIN[h.item.i];
+   else if(/שעה וחצי/.test(a))min=90;else if(/שעתיים/.test(a))min=120;else if(/חצי שעה/.test(a))min=30;else if(/רבע שעה/.test(a))min=15;
+   else if((m=a.match(/(\d+(?:\.\d+)?)\s*שעות/)))min=+m[1]*60;else if(/(^|\s)שעה(\s|$)/.test(a))min=60;
+   const dur=a.match(/^[^א-ת\d]*(?:\S+\s+){0,2}?(?:\d+(?:\.\d+)?\s*(?:דקות|דקה|דק|קמ|קילומטר|קילומטרים|קילו|שעות)|שעה וחצי|שעתיים|חצי שעה|רבע שעה|שעה)/);
+   if(dur)used.push([h.e,h.e+dur[0].length]);
+   items.push({t:'ex',i:h.item.i,min:clamp(Math.round(min||30),1,600)});return}
+  let q=null;
+  for(let j=before.length-1;j>=0;j--){const w=before[j].replace(/^[ו]/,'');
+   if(/^\d+(\.\d+)?$/.test(w)){const n=+w;
+    if(/^(גרם|ג)$/.test(before[j+1]||'')||/^\s*(גרם|ג)\s/.test(after)&&j===before.length-1){const pg=(h.item.f?.por||'').match(/(\d+)\s*ג/);q=pg?n/+pg[1]:1}
+    else q=n;break}
+   if(w==='חצי'){q=0.5;break}if(w==='רבע'){q=0.25;break}if(w==='פעמיים'){q=2;break}}
+  if(h.item.t==='water'){let n=q||1;if(/בקבוק/.test(before.join(' ')+t.slice(h.s,h.e)))n*=2;items.push({t:'water',n:Math.round(clamp(n,1,12))});return}
+  items.push({t:'food',f:h.item.f,q:Math.round(clamp(q||1,0.25,10)*10)/10});
+ });
+ // leftovers = words not covered by any match
+ const unk=[];let cur=[];
+ const re=/\S+/g;let m;
+ while((m=re.exec(t))){const w=m[0].replace(/^[והבלשמכ]{1,2}(?=\S{3})/,''),s=m.index,e=s+m[0].length;
+  const covered=ov(s,e)||STOP.has(m[0])||STOP.has(w)||/^\d/.test(w)||w.length<2;
+  if(covered){if(cur.length)unk.push(cur.join(' '));cur=[]}else cur.push(m[0])}
+ if(cur.length)unk.push(cur.join(' '));
+ // meal
+ const meal=/בוקר/.test(t)?'בוקר':/צהר/.test(t)?'צהריים':/ערב|לילה/.test(t)?'ערב':/נשנ/.test(t)?'נשנוש':null;
+ return{items,unk:unk.map(n=>({t:'custom',n:n.replace(/^ו(?=\S{2})/,''),k:''})),meal};
+}
+
+let rec=null;
+function startVoice(append){
+ if(!sheet)return;
+ const v=sheet.voice&&append?sheet.voice:{items:[],unk:[],text:''};
+ v.phase=SR?'listen':'text';v.live='';sheet.voice=v;renderSheet();
+ if(!SR)return;
+ try{rec?.abort()}catch{}
+ const r=new SR();rec=r;r.lang='he-IL';r.interimResults=true;r.continuous=false;
+ let fin='';
+ r.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=x+' ';else it+=x}
+  if(sheet?.voice){sheet.voice.live=(fin+it).trim();const el=$('#vlive');if(el)el.textContent=sheet.voice.live}};
+ r.onerror=e=>{const m={'not-allowed':'צריך לאשר גישה למיקרופון','service-not-allowed':'צריך לאשר גישה למיקרופון','no-speech':'לא שמעתי כלום — נסה שוב','network':'זיהוי דיבור צריך חיבור לאינטרנט','audio-capture':'לא נמצא מיקרופון'}[e.error];if(m)toast(m)};
+ r.onend=()=>{if(rec!==r)return;rec=null;if(!sheet?.voice||sheet.voice.phase!=='listen')return;
+  const txt=(fin||sheet.voice.live||'').trim();
+  if(txt)applyVoice(txt,true);else{sheet.voice.phase=sheet.voice.items.length||sheet.voice.unk.length?'review':'text';renderSheet()}};
+ try{r.start()}catch{sheet.voice.phase='text';renderSheet()}
+}
+function stopVoice(){try{rec?.stop()}catch{}}
+function abortVoice(){const r=rec;rec=null;try{r?.abort()}catch{}}
+function applyVoice(txt,append){
+ const v=sheet.voice,P=parseSpeech(txt);
+ if(append&&v.text){v.items.push(...P.items);v.unk.push(...P.unk);v.text+=' · '+txt}else{v.items=P.items;v.unk=P.unk;v.text=txt}
+ if(P.meal)sheet.meal=P.meal;
+ v.phase='review';renderSheet();
+}
+function voiceBody(){
+ const v=sheet.voice,s=sheet,w=curWeight();
+ if(v.phase==='listen')return{body:`<div class="listen"><button class="micbig" data-act="vstop" aria-label="סיום הקלטה">${icon.mic}</button>
+  <div id="vlive" class="vlive">${esc(v.live||'מקשיב… דבר עכשיו')}</div>
+  <p class="small mute">למשל: "בצהריים אכלתי חזה עוף, אורז וסלט"<br>"הלכתי 40 דקות" · "שוקל 78.4" · "שתיתי 2 כוסות מים"</p></div>`,ft:`<button class="btn ghost full" data-act="vstop">סיימתי לדבר</button>`};
+ if(v.phase==='text')return{body:`<div class="lh">${SR?'מה אכלת או עשית?':'הקלד, או הכתב עם המיקרופון של המקלדת'}</div>
+  <textarea id="vtext" class="vtext" rows="4" placeholder="אכלתי 2 ביצים, פרוסת לחם מלא וסלט. הלכתי חצי שעה">${esc(v.text||'')}</textarea>
+  ${SR?`<button class="btn ghost full" style="margin-top:10px" data-act="voice">${icon.mic} הקלט במקום להקליד</button>`:''}`,ft:`<button class="btn full" data-act="vparse">המשך</button>`};
+ const T=totals(view);let kc=0;
+ const rows=v.items.map((it,i)=>{
+  if(it.t==='food'){const k=Math.round(it.f.k*it.q);kc+=k;return`<div class="vrow"><div class="n">${esc(it.f.n)}<small>${esc(it.f.por||'')} · ${fmt(k)} קק״ל</small></div><div class="mini"><button data-act="vq" data-i="${i}" data-n="-0.5" aria-label="פחות">−</button><b>${it.q}</b><button data-act="vq" data-i="${i}" data-n="0.5" aria-label="יותר">+</button></div><button class="x" data-act="vdel" data-i="${i}" aria-label="הסר">×</button></div>`}
+  if(it.t==='ex'){const e=EX[it.i];return`<div class="vrow"><div class="n">${e.e} ${esc(e.n)}<small>${fmt(exKcal(e.met,it.min,w))} קלוריות נשרפו</small></div><div class="mini"><button data-act="vmin" data-i="${i}" data-n="-5" aria-label="פחות">−</button><b>${it.min}′</b><button data-act="vmin" data-i="${i}" data-n="5" aria-label="יותר">+</button></div><button class="x" data-act="vdel" data-i="${i}" aria-label="הסר">×</button></div>`}
+  if(it.t==='w')return`<div class="vrow"><div class="n">⚖️ משקל<small>${dayLabel(view)}</small></div><b style="font-size:18px">${kg(it.w)} ק״ג</b><button class="x" data-act="vdel" data-i="${i}" aria-label="הסר">×</button></div>`;
+  return`<div class="vrow"><div class="n">💧 מים<small>כוסות</small></div><div class="mini"><button data-act="vwat" data-i="${i}" data-n="-1" aria-label="פחות">−</button><b>${it.n}</b><button data-act="vwat" data-i="${i}" data-n="1" aria-label="יותר">+</button></div><button class="x" data-act="vdel" data-i="${i}" aria-label="הסר">×</button></div>`}).join('');
+ const unk=v.unk.map((u,i)=>`<div class="vrow unk"><div class="n">❓ ${esc(u.n)}<small>לא במאגר — כמה קלוריות? (יישמר לפעם הבאה)</small></div><input class="vk" data-i="${i}" inputmode="numeric" placeholder="קק״ל" value="${esc(u.k)}"><button class="x" data-act="vudel" data-i="${i}" aria-label="הסר">×</button></div>`).join('');
+ const hasFood=v.items.some(x=>x.t==='food')||v.unk.length;
+ const n=v.items.length+v.unk.filter(u=>+u.k>0).length;
+ return{body:`<div class="vheard"><span class="mute small">שמעתי:</span> “${esc(v.text)}”</div>
+  ${rows||unk?rows+unk:`<div class="empty">לא זיהיתי מאכל או אימון. נסה שוב, או תקן את הטקסט.</div>`}
+  ${kc?`<div class="small mute" style="margin-top:8px">סה״כ ${fmt(kc)} קק״ל · אחרי זה יישארו <b style="color:${T.left-kc<0?'var(--bad)':'var(--ink)'}">${fmt(T.left-kc)}</b></div>`:''}
+  ${hasFood?`<div class="chips">${MEALS.map(m=>`<button class="chip" data-act="meal" data-v="${m}" aria-pressed="${s.meal===m}">${m}</button>`).join('')}</div>`:''}
+  <div class="btns" style="margin-top:10px">${SR?`<button class="btn ghost" data-act="vmore">${icon.mic} הוסף עוד</button>`:''}<button class="btn ghost" data-act="vtext">✏️ תקן טקסט</button></div>`,
+  ft:v.items.length||v.unk.length?`<button class="btn full" data-act="vadd" ${n?'':'disabled style="opacity:.45"'}>הוסף ${n>1?`הכול (${n})`:''}${when()}</button>`:''};
+}
+const when=()=>view===today()?'':` · ${dayLabel(view)}`;
+function commitVoice(){
+ const v=sheet.voice,day=view,d=useDay(day),w=curWeight(),ids=[];let water=0,prevW,setW=false,cnt=0;
+ for(const it of v.items){
+  if(it.t==='food'){const e={id:uid(),n:it.f.n,por:it.f.por,k:Math.round(it.f.k*it.q),p:Math.round(it.f.p*it.q*10)/10,q:it.q,m:sheet.meal};d.food.push(e);ids.push(e.id);cnt++}
+  else if(it.t==='ex'){const e=EX[it.i],x={id:uid(),n:e.n,min:it.min,k:exKcal(e.met,it.min,w)};d.ex.push(x);ids.push(x.id);cnt++}
+  else if(it.t==='w'){prevW=S.weights[day];setW=true;S.weights[day]=it.w;cnt++}
+  else{water+=it.n;cnt++}}
+ for(const u of v.unk){const k=Math.round(+u.k);if(!(k>0))continue;const item={n:u.n,por:'מנה',k,p:0};
+  S.custom=S.custom.filter(c=>c.n!==u.n);S.custom.unshift(item);const e={id:uid(),...item,q:1,m:sheet.meal};d.food.push(e);ids.push(e.id);cnt++}
+ d.water=(d.water||0)+water;
+ abortVoice();
+ afterAdd(`נוספו ${cnt} פריטים · נשארו ${fmt(totals(day).left)}`,()=>{const dd=useDay(day);dd.food=dd.food.filter(x=>!ids.includes(x.id));dd.ex=dd.ex.filter(x=>!ids.includes(x.id));dd.water=Math.max(0,(dd.water||0)-water);
+  if(setW){if(prevW==null)delete S.weights[day];else S.weights[day]=prevW}});
+}
+Object.assign(A,{
+ voice:()=>{if(!sheet){openSheet('food');}startVoice(false)},
+ vmore:()=>startVoice(true),
+ vstop:()=>stopVoice(),
+ vtext:()=>{abortVoice();sheet.voice.phase='text';renderSheet();setTimeout(()=>$('#vtext')?.focus(),50)},
+ vparse:()=>{const t=$('#vtext').value.trim();if(!t){toast('כתוב מה אכלת או עשית');return}applyVoice(t,false)},
+ vq:el=>{const it=sheet.voice.items[+el.dataset.i];it.q=clamp(it.q+ +el.dataset.n,0.5,10);renderSheet()},
+ vmin:el=>{const it=sheet.voice.items[+el.dataset.i];it.min=clamp(it.min+ +el.dataset.n,5,600);renderSheet()},
+ vwat:el=>{const it=sheet.voice.items[+el.dataset.i];it.n=clamp(it.n+ +el.dataset.n,1,12);renderSheet()},
+ vdel:el=>{sheet.voice.items.splice(+el.dataset.i,1);renderSheet()},
+ vudel:el=>{sheet.voice.unk.splice(+el.dataset.i,1);renderSheet()},
+ vadd:()=>commitVoice()
+});
+
 $('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
  try{const d=JSON.parse(await f.text());if(!d.profile||!d.days)throw 0;if(confirm('לשחזר מהגיבוי? הנתונים הנוכחיים יוחלפו.')){S=d;S.custom??=[];S.weights??={};save();draft=null;render();toast('הגיבוי שוחזר')}}
  catch{toast('הקובץ לא תקין')}e.target.value=''};
@@ -699,12 +908,15 @@ document.addEventListener('input',e=>{
  const el=e.target;
  if(el.id==='q'){sheet.q=el.value;$('#results').innerHTML=foodResults()}
  else if(el.id==='exmin'){sheet.min=+el.value||0;const ft=$('#sheetFoot .btn');if(ft&&sheet.ex!=null)ft.textContent=`הוסף · כ־${fmt(exKcal(EX[sheet.ex].met,sheet.min,curWeight()))} קלוריות`}
+ else if(el.id==='vtext'){sheet.voice.text=el.value}
+ else if(el.classList.contains('vk')){sheet.voice.unk[+el.dataset.i].k=el.value;const n=sheet.voice.items.length+sheet.voice.unk.filter(u=>+u.k>0).length,b=$('#sheetFoot .btn');
+  if(b){b.textContent=`הוסף ${n>1?`הכול (${n})`:''}${when()}`;b.disabled=!n;b.style.opacity=n?'':'.45'}}
  else if(el.id==='w'){const v=parseFloat(el.value.replace(',','.'));if(v>0)sheet.w=v}
  else if(el.id==='cn'||el.id==='ck'||el.id==='cp'){sheet.custom[{cn:'n',ck:'k',cp:'p'}[el.id]]=el.value}
  else if(el.dataset.k&&draft){draft[el.dataset.k]=el.value.replace(',','.');
   const pos=el.selectionStart,id=el.dataset.k;render();const n=document.querySelector(`[data-k="${id}"]`);n.focus();try{n.setSelectionRange(pos,pos)}catch{}}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&sheet){const b=$('#sheetFoot .btn');if(b&&!$('#sheetFoot').classList.contains('hide')){e.preventDefault();b.click()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&sheet&&e.target.id!=='vtext'){const b=$('#sheetFoot .btn');if(b&&!$('#sheetFoot').classList.contains('hide')){e.preventDefault();b.click()}}});
 $('#fab').onclick=()=>openSheet('food');
 $('#scrim').onclick=()=>closeSheet();
 window.addEventListener('popstate',e=>{
