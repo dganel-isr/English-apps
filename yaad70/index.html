@@ -535,14 +535,24 @@ function calChart(P){
 
 /* ---------- setup / settings ---------- */
 let draft=null;
-function setupView(isSettings){
- if(!draft)draft=S.profile?{...S.profile}:{sex:'m',age:'',height:'',start:79,goal:70,activity:1.375,pace:0.5};
- const d=draft,ok=+d.age>=14&&+d.age<=100&&+d.height>=120&&+d.height<=230&&+d.start>30&&+d.goal>30&&+d.goal<+d.start;
- let sum='';
+function setupCheck(d){
+ const miss=[];
+ if(!(+d.age>=14&&+d.age<=100))miss.push(d.age===''?'נא למלא גיל':'גיל צריך להיות בין 14 ל־100');
+ if(!(+d.height>=120&&+d.height<=230))miss.push(d.height===''?'נא למלא גובה בס״מ':'גובה בס״מ, בין 120 ל־230 (למשל 176)');
+ if(!(+d.start>30))miss.push('נא למלא משקל התחלתי');
+ if(!(+d.goal>30))miss.push('נא למלא משקל יעד');
+ else if(!(+d.goal<+d.start))miss.push('משקל היעד צריך להיות נמוך מהמשקל ההתחלתי');
+ const ok=!miss.length;let sum='';
  if(ok){const tmp=S.profile;S.profile={...d,age:+d.age,height:+d.height,start:+d.start,goal:+d.goal,startDate:d.startDate||today()};
   const P=plan(),end=planEnd();S.profile=tmp;
   sum=`<div class="summary"><div><span>יעד קלוריות יומי</span><b>${fmt(P.target)}</b></div><div><span>חלבון יומי</span><b>${P.protein} ג׳</b></div><div><span>שריפה יומית משוערת</span><b>${fmt(P.tdee)}</b></div><div><span>מגיעים ל־${d.goal} ק״ג</span><b>${dateLong(end)}</b></div>
   ${P.floored?`<p class="small" style="margin:6px 0 0;color:var(--warn-ink)">הקצב הוגבל כדי לא לרדת מתחת ל־${fmt(P.target)} קלוריות ביום — מינימום בטוח.</p>`:''}</div>`;}
+ else sum=`<p class="small" style="margin:12px 4px 0;color:var(--warn-ink)">${miss.join(' · ')}</p>`;
+ return{ok,sum};
+}
+function setupView(isSettings){
+ if(!draft)draft=S.profile?{...S.profile}:{sex:'m',age:'',height:'',start:79,goal:70,activity:1.375,pace:0.5};
+ const d=draft,{ok,sum}=setupCheck(d);
  const paceDate=v=>{const days=Math.ceil((d.start-d.goal)/v*7);return isFinite(days)&&days>0?dateShort(addDays(d.startDate||today(),days)):''};
  return `
  ${isSettings?`<header class="top"><div><h1>הגדרות</h1><div class="sub">התוכנית שלך</div></div><button class="ibtn" data-act="tab" data-t="today" aria-label="חזרה">${icon.back}</button></header>`
@@ -558,10 +568,10 @@ function setupView(isSettings){
   <div class="field"><span>רמת פעילות ביומיום (בלי אימונים — אותם רושמים בנפרד)</span>
    ${ACT.map(a=>`<button class="opt" data-act="set" data-k="activity" data-v="${a.v}" aria-pressed="${+d.activity===a.v}"><div><b>${a.t}</b><small>${a.d}</small></div></button>`).join('')}</div>
   <div class="field" style="margin:0"><span>קצב ירידה</span>
-   ${PACE.map(a=>`<button class="opt" data-act="set" data-k="pace" data-v="${a.v}" aria-pressed="${+d.pace===a.v}"><div><b>${a.t}</b><small>${a.d}</small></div><span class="r">${paceDate(a.v)}</span></button>`).join('')}</div>
+   ${PACE.map(a=>`<button class="opt" data-act="set" data-k="pace" data-v="${a.v}" aria-pressed="${+d.pace===a.v}"><div><b>${a.t}</b><small>${a.d}</small></div><span class="r" data-pace="${a.v}">${paceDate(a.v)}</span></button>`).join('')}</div>
  </section>
- ${sum}
- <button class="btn full" data-act="saveProfile" ${ok?'':'disabled style="opacity:.45"'}>${isSettings?'שמור':'בוא נתחיל'}</button>
+ <div id="setupSum">${sum}</div>
+ <button class="btn full" id="setupGo" data-act="saveProfile" ${ok?'':'disabled style="opacity:.45"'}>${isSettings?'שמור':'בוא נתחיל'}</button>
  ${isSettings?`
  <section class="card" style="margin-top:14px"><h2>גיבוי</h2>
   <p class="small mute" style="margin:0 0 10px">הנתונים נשמרים רק על הטלפון הזה. כדאי לגבות מדי פעם לקובץ.</p>
@@ -913,9 +923,14 @@ document.addEventListener('input',e=>{
   if(b){b.textContent=`הוסף ${n>1?`הכול (${n})`:''}${when()}`;b.disabled=!n;b.style.opacity=n?'':'.45'}}
  else if(el.id==='w'){const v=parseFloat(el.value.replace(',','.'));if(v>0)sheet.w=v}
  else if(el.id==='cn'||el.id==='ck'||el.id==='cp'){sheet.custom[{cn:'n',ck:'k',cp:'p'}[el.id]]=el.value}
- else if(el.dataset.k&&draft){draft[el.dataset.k]=el.value.replace(',','.');
-  const pos=el.selectionStart,id=el.dataset.k;render();const n=document.querySelector(`[data-k="${id}"]`);n.focus();try{n.setSelectionRange(pos,pos)}catch{}}
+ else if(el.dataset.k&&draft){draft[el.dataset.k]=el.value.replace(',','.').replace(/[^\d.]/g,'');refreshSetup()}
 });
+function refreshSetup(){
+ const d=draft,{ok,sum}=setupCheck(d),b=$('#setupGo'),box=$('#setupSum');
+ if(box)box.innerHTML=sum;
+ if(b){b.disabled=!ok;b.style.opacity=ok?'':'.45'}
+ document.querySelectorAll('[data-pace]').forEach(x=>{const v=+x.dataset.pace,days=Math.ceil((d.start-d.goal)/v*7);x.textContent=isFinite(days)&&days>0?dateShort(addDays(d.startDate||today(),days)):''});
+}
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&sheet&&e.target.id!=='vtext'){const b=$('#sheetFoot .btn');if(b&&!$('#sheetFoot').classList.contains('hide')){e.preventDefault();b.click()}}});
 $('#fab').onclick=()=>openSheet('food');
 $('#scrim').onclick=()=>closeSheet();
