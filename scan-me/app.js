@@ -1,6 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const VERSION = 7;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -278,7 +279,7 @@ function history_() {
   if (c) c.onclick = () => { if (c.dataset.s) { S.hist = []; for (const k in S.items) if (!S.fav.includes(k)) delete S.items[k]; save(); history_(); } else { c.dataset.s = 1; c.textContent = 'ללחוץ שוב כדי למחוק'; } };
 }
 function settings() {
-  main.innerHTML = `<section><h1>התראות</h1><p>מה לסמן לכם באדום כשסורקים מוצר?</p>${Object.entries(ALERTS).map(([k, t], i) => `<label class="chk"><input type="checkbox" id="al${i}" value="${k}" ${S.alerts.includes(k) ? 'checked' : ''}>${t}</label>`).join('')}</section><section class="soft"><p>המאגר לא תמיד מלא. אם יש אלרגיה, חייבים לקרוא גם את האריזה.</p><small>הבחירות והסריקות נשמרות רק בטלפון הזה.</small></section>`;
+  main.innerHTML = `<section><h1>התראות</h1><p>מה לסמן לכם באדום כשסורקים מוצר?</p>${Object.entries(ALERTS).map(([k, t], i) => `<label class="chk"><input type="checkbox" id="al${i}" value="${k}" ${S.alerts.includes(k) ? 'checked' : ''}>${t}</label>`).join('')}</section><section class="soft"><p>המאגר לא תמיד מלא. אם יש אלרגיה, חייבים לקרוא גם את האריזה.</p><small>הבחירות והסריקות נשמרות רק בטלפון הזה. גרסה ${VERSION}</small></section>`;
   main.querySelectorAll('.chk input').forEach(i => i.onchange = () => { S.alerts = [...main.querySelectorAll('.chk input:checked')].map(x => x.value); save(); });
 }
 function compare(a, b) {
@@ -352,8 +353,9 @@ function draw(src, x, y, w, h, max) {
 function inFrame(v) {
   const V = v.getBoundingClientRect(), F = $('.frame').getBoundingClientRect(), k = Math.max(V.width / v.videoWidth, V.height / v.videoHeight);
   const ox = (v.videoWidth - V.width / k) / 2, oy = (v.videoHeight - V.height / k) / 2, m = 20;
-  const x = Math.max(0, ox + (F.left - V.left - m) / k), y = Math.max(0, oy + (F.top - V.top - m) / k);
-  return [x, y, Math.min(v.videoWidth - x, (F.width + 2 * m) / k), Math.min(v.videoHeight - y, (F.height + 2 * m) / k)];
+  // כל הרוחב הנראה, כי ברקוד ארוך יכול לצאת מהמסגרת
+  const x = Math.max(0, ox), y = Math.max(0, oy + (F.top - V.top - m) / k);
+  return [x, y, Math.min(v.videoWidth - x, V.width / k), Math.min(v.videoHeight - y, (F.height + 2 * m) / k)];
 }
 function hit(c) { navigator.vibrate?.(60); closeCam(); open_(c); }
 const say = t => $('#camMsg').textContent = t;
@@ -438,5 +440,12 @@ function route() {
   home();
 }
 addEventListener('hashchange', route); route();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // גרסה חדשה נכנסת לבד: בודקים בכל חזרה לאפליקציה, ומרעננים כשלא באמצע משהו
+  const had = !!navigator.serviceWorker.controller; let fresh = false;
+  const apply = () => { if (fresh && $('#cam').hidden && !document.querySelector('form#ed') && !$('#q')?.value && !$('#code')?.value) location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; apply(); } });
+  addEventListener('hashchange', apply);
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}
 }
