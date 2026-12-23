@@ -65,6 +65,7 @@ function home() {
 }
 
 let run = 0;
+const open_ = c => { const h = '#p/' + c; location.hash === h ? route() : location.hash = h; };
 async function product(code) {
   const my = ++run;
   let p = S.items[code];
@@ -77,13 +78,103 @@ async function product(code) {
   if (!p) return missing(code);
   remember(p); show(p, my);
 }
-function fail(code) {
-  main.innerHTML = `<section><h1>אין חיבור למאגר</h1><p>בדקו את האינטרנט ונסו שוב.</p><button class="main" id="again">ניסיון נוסף</button></section>`;
-  $('#again').onclick = () => product(code);
-}
-function missing(code) {
-  main.innerHTML = `<section><h1>לא מכיר את המוצר הזה</h1><p>הברקוד ${esc(code)} לא נמצא במאגר. אפשר להעתיק את המספרים מהתווית ולקבל ציון.</p><div class="row"><a class="btn main" href="#e/${esc(code)}">מילוי מהתווית</a><button id="re">סריקה אחרת</button></div></section>`;
+function fail(code) { missing(code, 1); }
+// מוצר שאין עליו ציון: שלוש דרכים להגיע לציון בכל זאת
+function missing(code, offline) {
+  const p = S.items[code];
+  main.innerHTML = `<section><h1>${offline ? 'אין חיבור למאגר' : p ? 'חסרים נתונים' : 'מוצר חדש בשבילי'}</h1><p>${offline ? 'אפשר לנסות שוב, או לקבל ציון גם בלי המאגר:' : 'עדיין אפשר לקבל ציון, באחת מהדרכים האלה:'}</p>${offline ? '<button id="again">ניסיון נוסף</button>' : ''}</section>
+  <section class="soft"><h2>מצלמים את התווית</h2><p>מצלמים ישר ומקרוב את הטבלה ״סימון תזונתי״, והמספרים יתמלאו לבד.</p><label class="btn main wide">צילום התווית<input id="lab" type="file" accept="image/*" capture="environment"></label><p id="labMsg" role="status"></p></section>
+  <section><h2>או מחפשים לפי שם</h2><input id="q" autocomplete="off" placeholder="למשל: במבה, קוטג׳ 5%" aria-label="שם המוצר"><ul class="list" id="res"></ul></section>
+  <section><h2>או ממלאים ביד</h2><div class="acts"><a class="btn" href="#e/${esc(code)}">מילוי מהתווית</a><button id="re">סריקה אחרת</button></div><p class="mut" style="margin-top:12px">ברקוד ${esc(code)}</p></section>`;
   $('#re').onclick = openCam;
+  if (offline) $('#again').onclick = () => product(code);
+  $('#q').oninput = () => search(code, $('#q').value);
+  if (p?.name) { $('#q').value = p.name; search(code, p.name); }
+  $('#lab').onchange = async e => {
+    const f = e.target.files[0], my = run; e.target.value = ''; if (!f) return;
+    const say = t => { if ($('#labMsg')) $('#labMsg').textContent = t; };
+    try {
+      const v = await readLabel(f, say); if (my !== run) return;
+      if (Object.keys(v).filter(k => k !== 'bad').length < 2) return say('לא הצלחתי לקרוא את הטבלה. צלמו שוב, ישר, מקרוב ובלי צל או ברק.');
+      scanned = { code, v }; location.hash = 'e/' + code;
+    } catch { if (my === run) say('הקריאה נכשלה. בדקו את האינטרנט ונסו שוב, או מלאו ביד.'); }
+  };
+}
+let scanned = null;
+
+// ---- מאגר התזונה של משרד הבריאות ----
+let foodsP; const foods = () => foodsP ||= getJSON('foods.json').catch(e => { foodsP = null; throw e; });
+const norm = t => String(t).replace(/["'׳״`]/g, '').replace(/[^\u05d0-\u05eaa-zA-Z0-9.%]+/g, ' ').trim().toLowerCase();
+// סוגים שהם כמעט תמיד אולטרה-מעובדים; המאגר עצמו לא מציין רמת עיבוד
+const ULTRA = /^(חטיף|משקה קל|משקה אנרגיה|ממתק|סוכרי|נקניק|גלידה|מעדן|עוגיות|ופל|קרמבו|דגני בוקר)/;
+const fromFood = (f, code) => ({ code, src: 'moh', name: f[0], brand: '', img: '', qty: '', cats: [], water: /^מים( מינרל|,|$)/.test(f[0]), drink: /^(משקה|מיץ|מים|נקטר|תה|קפה|בירה|יין|סודה)(?=[ ,]|$)/.test(f[0]), serv: null,
+  n: { kcal: f[1], sugar: f[2], sat: f[3], salt: f[4] == null ? null : f[4] / 400, fiber: f[5], protein: f[6], fruit: null }, nova: ULTRA.test(f[0]) ? 4 : null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null });
+async function search(code, text) {
+  const w = norm(text).split(' ').filter(x => x.length > 1), at = text;
+  if (!w.length) return $('#res').innerHTML = '';
+  let all; try { all = await foods(); } catch { if ($('#res')) $('#res').innerHTML = '<li>החיפוש לא נטען. בדקו את האינטרנט.</li>'; return; }
+  if ($('#q')?.value !== at) return;
+  const need = Math.max(1, Math.ceil(w.length * .6));
+  const r = all.map(f => { const n = norm(f[0]), h = w.filter(x => n.includes(x)).length; return [h, n.length, f]; }).filter(x => x[0] >= need).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 12).map(x => fromFood(x[2], code));
+  $('#res').innerHTML = r.length ? r.map((p, i) => `<li><button class="item" data-i="${i}"><span><b>${esc(p.name)}</b></span>${chip(L.score(p).v)}</button></li>`).join('') : '<li class="mut">לא נמצא. נסו מילה אחת, או צלמו את התווית.</li>';
+  $('#res').querySelectorAll('button').forEach(b => b.onclick = () => {
+    const f = r[b.dataset.i], old = S.items[code];
+    remember(old ? { ...old, src: 'moh', moh: f.name, name: old.name || f.name, n: { ...f.n, ...Object.fromEntries(Object.entries(old.n).filter(x => x[1] != null)) } } : { ...f, moh: f.name });
+    open_(code);
+  });
+}
+async function betterFoods(p, sc) {
+  const g = x => x.split(',')[0].trim(), k = g(p.moh);
+  return (await foods()).filter(f => g(f[0]) === k && f[0] !== p.moh).map(f => fromFood(f, p.code)).map(q => ({ q, v: L.score(q).v })).filter(x => x.v >= sc + 5).sort((a, b) => b.v - a.v).slice(0, 5);
+}
+
+// ---- קריאת תווית מצילום ----
+const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(Error(src)); }; document.head.append(s); });
+let ocrP; const ocr = () => ocrP ||= (async () => {
+  if (!self.Tesseract) await script('ocr/tesseract.min.js');
+  const u = new URL('ocr', document.baseURI).href, o = { workerPath: u + '/worker.min.js', corePath: u, langPath: u };
+  const [h, d] = await Promise.all([Tesseract.createWorker('heb', 1, o), Tesseract.createWorker('eng', 1, o)]);
+  await h.setParameters({ tessedit_pageseg_mode: '6' });
+  await d.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789.,' });
+  return [h, d];
+})().catch(e => { ocrP = null; throw e; });
+function stretch(g, W, H) {
+  const im = g.getImageData(0, 0, W, H), d = im.data, v = [];
+  for (let i = 0; i < d.length; i += 4) v.push(d[i] * .3 + d[i + 1] * .6 + d[i + 2] * .1);
+  const s = [...v].sort((a, b) => a - b), lo = s[s.length * .03 | 0], hi = s[s.length * .6 | 0];
+  v.forEach((a, i) => { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = (a - lo) / (hi - lo || 1) * 255; d[i * 4 + 3] = 255; });
+  g.putImageData(im, 0, 0);
+}
+async function readLabel(file, say) {
+  say('טוען את הקורא… בפעם הראשונה זה לוקח קצת זמן');
+  const [heb, dig] = await ocr(); say('קורא את התווית…');
+  const b = await createImageBitmap(file), k = Math.min(2, 1800 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0, c.width, c.height); b.close();
+  const orig = document.createElement('canvas'); orig.width = c.width; orig.height = c.height; orig.getContext('2d').drawImage(c, 0, 0);
+  x.putImageData(new ImageData(Label.clean(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height), c.width, c.height), 0, 0);
+  const { data } = await heb.recognize(c, {}, { blocks: true });
+  const lines = (data.blocks || []).flatMap(q => q.paragraphs.flatMap(z => z.lines)), out = [], t = document.createElement('canvas'), tx = t.getContext('2d');
+  let doubt = false;
+  for (const l of lines) {
+    const txt = l.words.map(w => w.text).join(' '), key = Label.keyOf(txt);
+    if (!key || key === 'skip') continue;
+    const he = l.words.filter(w => /[א-ת]{2}/.test(w.text)), nums = [];
+    // המספרים: כל מה שאינו מילה בעברית, ומחוץ לסוגריים. קוראים אותם שוב במודל של ספרות
+    for (const w of l.words.filter(w => !he.includes(w) && !/[()"״]/.test(w.text)).sort((a, z) => z.bbox.x0 - a.bbox.x0).slice(0, 3)) {
+      const q = w.bbox, W = q.x1 - q.x0, H = q.y1 - q.y0, z = Math.min(3, 44 / H), P = 5, got = []; if (W < 4 || H < 8) continue;
+      // פעמיים, בחיתוך צר ורחב, מהתמונה המקורית (הניקוי עלול למחוק נקודה עשרונית)
+      for (const X of [5, 16]) {
+        t.width = (W + 2 * X) * z; t.height = (H + 2 * P) * z; tx.imageSmoothingQuality = 'high';
+        tx.drawImage(orig, q.x0 - X, q.y0 - P, W + 2 * X, H + 2 * P, 0, 0, t.width, t.height); stretch(tx, t.width, t.height);
+        const n = (await dig.recognize(t)).data.text.replace(/\s/g, '').replace(/^[.,]+|[.,]+$/g, ''); if (/\d/.test(n)) got.push(n);
+      }
+      if (got.length === 2 && got[0] !== got[1]) doubt = true;
+      if (got.length) nums.push(got.sort((a, z) => z.length - a.length)[0]);
+    }
+    out.push(he.map(w => w.text.replace(/\d+/g, '')).join(' ') + ' ' + (nums.length ? nums.join(' ') : (txt.match(/מ-?\s?(\d[\d.,]*)/) || [])[1] || ''));
+  }
+  const v = Label.check(Label.parse(out.join('\n'))); return doubt ? { ...v, bad: true } : v;
 }
 
 function show(p, my) {
@@ -92,11 +183,11 @@ function show(p, my) {
   const yes = al.filter(a => a[1] === 'yes'), tr = al.filter(a => a[1] === 'trace'), unk = al.filter(a => a[1] === 'unknown');
   const ing = p.ing.map(i => ({ ...i, t: ING[(i.id || '').replace('en:', '')] || i.t.replace(/_/g, '') }));
   const top = ing.filter(i => i.p >= .5).slice(0, 8), hasPct = top.length > 1 || top.some(i => !i.est);
-  const sw = (SWAPS.find(([r]) => p.cats.some(c => r.test(c))) || [])[1];
+  const sw = (SWAPS.find(([r, , he]) => p.cats.some(c => r.test(c)) || (p.src !== 'off' && he?.test(p.name))) || [])[1];
   const fav = S.fav.includes(p.code), start = p.serv || (p.drink ? 250 : 50);
   main.innerHTML = `
   <section class="${b.k}"><div class="top"><div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p></div>${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}</div>
-    ${s.v == null ? `<h2 style="margin-top:16px">עוד אין ציון</h2><p>במאגר חסרים: ${s.miss.join(', ')}. המספרים כתובים על האריזה.</p><a class="btn main" href="#e/${esc(p.code)}">השלמה מהתווית</a>`
+    ${s.v == null ? `<h2 style="margin-top:16px">עוד אין ציון</h2><p>במאגר חסרים: ${s.miss.join(', ')}. אפשר להשלים בקלות.</p><a class="btn main" href="#m/${esc(p.code)}">השלמת הנתונים</a>`
     : `<div class="num">${s.v}<i>מתוך 100</i></div><h2>${b.t}</h2><div class="scale"><i style="inset-inline-start:${s.v}%"></i></div><div class="ends"><span>1</span><span>100</span></div>`}</section>
   ${yes.length || tr.length ? `<section class="warn"><h2>שימו לב</h2>${yes.length ? `<p>לפי המאגר, במוצר: ${yes.map(a => a[0]).join(', ')}</p>` : ''}${tr.length ? `<p>עלול להכיל: ${tr.map(a => a[0]).join(', ')}</p>` : ''}</section>` : ''}
   ${unk.length ? `<section class="soft"><p>לא ידוע לגבי: ${unk.map(a => a[0]).join(', ')}. חובה לבדוק על האריזה.</p></section>` : ''}
@@ -108,7 +199,7 @@ function show(p, my) {
     ${p.ingText && hasPct ? `<details ${ing.every(i => i.p != null) ? "" : "open"}><summary>הרשימה המלאה</summary><p dir="auto">${esc(p.ingText.replace(/_/g, ''))}</p></details>` : ''}
     ${p.add.length ? `<details open><summary>תוספי מזון (${p.add.length})</summary>${p.add.map(a => `<div class="why"><span>${esc(ADD[a] || 'תוסף מאושר, אין לי הסבר עליו')}</span><b>E${esc(a)}</b></div>`).join('')}</details>` : ''}</section>
   ${n.kcal != null || n.sugar != null ? `<section class="soft"><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="5" value="${start}"><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
-  <section><p class="mut">${p.src === 'off' ? 'הנתונים מהמאגר הפתוח <a href="' + API + '/product/' + esc(p.code) + '">Open Food Facts</a>, שמתנדבים ממלאים, ויכולות להיות בו טעויות.' : 'הנתונים הוקלדו מהתווית.'} הציון הוא חישוב של האפליקציה ולא ייעוץ רפואי. באלרגיה קובע רק מה שכתוב על האריזה.</p><a class="btn" href="#e/${esc(p.code)}">תיקון הנתונים</a></section>`;
+  <section><p class="mut">${p.src === 'off' ? 'הנתונים מהמאגר הפתוח <a href="' + API + '/product/' + esc(p.code) + '">Open Food Facts</a>, שמתנדבים ממלאים, ויכולות להיות בו טעויות.' : p.src === 'moh' ? 'הערכים התזונתיים ממאגר התזונה הלאומי של משרד הבריאות, עבור ״' + esc(p.moh) + '״. ייתכן הבדל קטן מהאריזה שלכם.' : 'הנתונים מולאו מהתווית.'} הציון הוא חישוב של האפליקציה ולא ייעוץ רפואי. באלרגיה קובע רק מה שכתוב על האריזה.</p><a class="btn" href="#e/${esc(p.code)}">תיקון הנתונים</a></section>`;
 
   $('#re').onclick = openCam;
   $('#fav').onclick = e => { const on = S.fav.includes(p.code); S.fav = on ? S.fav.filter(c => c !== p.code) : [p.code, ...S.fav]; save(); e.target.textContent = on ? 'למועדפים' : 'הסרה מהמועדפים'; };
@@ -128,6 +219,7 @@ function show(p, my) {
   }
   if (s.v == null) return;
   const alt = h => { if (my === run && $('#alt')) $('#alt').innerHTML = h; };
+  if (p.moh && !p.cats.length) return betterFoods(p, s.v).then(r => alt(r.length ? `<ul class="list">${r.map(x => `<li class="item"><span><b>${esc(x.q.name)}</b></span>${chip(x.v)}</li>`).join('')}</ul>` : '<p>לא נמצא מוצר דומה עם ציון גבוה יותר.</p>')).catch(() => alt('<p>לא הצלחתי לחפש מוצרים דומים כרגע.</p>'));
   if (!p.cats.length) return alt(sw ? '' : '<p>סוג המוצר לא ידוע, אז אי אפשר לחפש דומים.</p>');
   alternatives(p, s.v).then(r => {
     r.forEach(x => altCache[x.q.code] = x.q);
@@ -137,10 +229,12 @@ function show(p, my) {
 const altCache = {};
 
 function edit(code) {
-  const p = S.items[code] || { code, name: '', brand: '', img: '', qty: '', cats: [], n: {}, nova: null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null, serv: null, drink: false };
+  const p = S.items[code] ? { ...S.items[code] } : { code, name: '', brand: '', img: '', qty: '', cats: [], n: {}, nova: null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null, serv: null, drink: false };
+  const got = scanned?.code === code ? scanned.v : null; scanned = null;
+  if (got) { const { na, bad, ...g } = got; p.n = { ...p.n, ...g, ...(na == null ? {} : { salt: na / 400 }) }; }
   const n = p.n, r = v => v == null ? '' : +(+v).toFixed(2);
   const F = [['kcal', 'קלוריות', r(n.kcal)], ['sugar', 'סוכרים (גרם)', r(n.sugar)], ['sat', 'שומן רווי (גרם)', r(n.sat)], ['na', 'נתרן (מ״ג)', n.salt == null ? '' : Math.round(n.salt * 400)], ['fiber', 'סיבים (גרם), לא חובה', r(n.fiber)], ['protein', 'חלבון (גרם), לא חובה', r(n.protein)]];
-  main.innerHTML = `<section><h1>מהתווית</h1><p>מעתיקים מהעמודה של 100 גרם או 100 מ״ל.</p><form id="ed"><label class="f">שם המוצר<input id="e_name" required value="${esc(p.name)}"></label>
+  main.innerHTML = `<section><h1>מהתווית</h1>${got ? '<p><b>קראתי את התווית. בדקו כל מספר מול האריזה</b>, כי הקריאה יכולה לטעות. שדה ריק צריך להשלים.</p>' + (got.bad ? '<p class="note">לא הצלחתי לאמת את המספרים מול הקלוריות. ייתכן שאחד מהם נקרא לא נכון.</p>' : '') : ''}<p>המספרים מהעמודה של 100 גרם או 100 מ״ל.</p><form id="ed"><label class="f">שם המוצר<input id="e_name" required value="${esc(p.name)}"></label>
   <label class="f">סוג<select id="e_drink"><option value="">אוכל</option><option value="1" ${p.drink ? 'selected' : ''}>שתייה</option></select></label>
   <div class="two">${F.map(([k, t, v], i) => `<label class="f">${t}<input id="e_${k}" type="number" inputmode="decimal" min="0" max="${k === 'na' ? 40000 : k === 'kcal' ? 900 : 100}" step="any" ${i < 4 ? 'required' : ''} value="${v}"></label>`).join('')}</div>
   <label class="f">רכיבים, מופרדים בפסיקים<textarea id="e_ing" rows="4">${esc(p.ingText)}</textarea></label><button class="main">חישוב ציון</button></form></section>`;
@@ -235,7 +329,7 @@ function inFrame(v) {
   const x = Math.max(0, ox + (F.left - V.left - m) / k), y = Math.max(0, oy + (F.top - V.top - m) / k);
   return [x, y, Math.min(v.videoWidth - x, (F.width + 2 * m) / k), Math.min(v.videoHeight - y, (F.height + 2 * m) / k)];
 }
-function hit(c) { navigator.vibrate?.(60); closeCam(); const h = '#p/' + c; location.hash === h ? route() : location.hash = h; }
+function hit(c) { navigator.vibrate?.(60); closeCam(); open_(c); }
 const say = t => $('#camMsg').textContent = t;
 function stopCam() { camRun++; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $('#video').srcObject = null; }
 function closeCam() { stopCam(); $('#cam').hidden = true; }
@@ -281,13 +375,15 @@ async function openCam() {
   }
 }
 async function readPhoto(f) {
-  const b = await createImageBitmap(f), W = b.width, H = b.height;
+  const b = await createImageBitmap(f), W = b.width, H = b.height, seen = {};
+  // קוד מתקבל רק אחרי שתי קריאות זהות בעיבודים שונים
+  const vote = r => r.find(c => (seen[c] = (seen[c] || 0) + 1) >= 2);
   try {
     // כל התמונה בכמה גדלים, ואחר כך תקריב על המרכז
     for (const a of [[0, 0, W, H, 1600], [0, 0, W, H, 2600], [0, 0, W, H, 900], [W * .15, H * .2, W * .7, H * .6, 1600], [W * .25, H * .3, W * .5, H * .4, 1400]]) {
-      const c = draw(b, ...a); let r = await read(c);
-      for (const q of SHARP) if (!r.length) r = await readSharp(c, q);
-      if (r.length) return r[0];
+      const c = draw(b, ...a); let ok = vote(await read(c));
+      for (const q of SHARP) if (!ok) ok = vote(await readSharp(c, q));
+      if (ok) return ok;
     }
   } finally { b.close(); }
   return null;
@@ -308,6 +404,7 @@ function route() {
   run++; closeCam(); scrollTo(0, 0);
   const [v, a, b] = location.hash.slice(1).split('/'), ok = /^\d{8,14}$/;
   if (v === 'p' && ok.test(a)) { if (altCache[a] && !S.items[a]) S.items[a] = altCache[a]; return product(a); }
+  if (v === 'm' && ok.test(a)) return missing(a);
   if (v === 'e' && ok.test(a)) return edit(a);
   if (v === 'c' && ok.test(a)) return compare(a, ok.test(b) ? b : '');
   if (v === 'history') return history_();
