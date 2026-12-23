@@ -72,24 +72,37 @@ async function product(code) {
   if (!p || p.src === 'off') {
     if (!p) main.innerHTML = '<section><h1>בודק…</h1><p>מחפש את המוצר במאגר</p></section>';
     try { p = await load(code) || p; }
-    catch { if (!p) { if (my === run) fail(code); return; } toast('אין חיבור, מוצג המידע השמור'); }
+    catch { if (!p) { await nameOf(code); if (my === run) fail(code); return; } toast('אין חיבור, מוצג המידע השמור'); }
   }
+  const nm = p?.name ? '' : await nameOf(code);
   if (my !== run) return;
   if (!p) return missing(code);
+  if (nm) p.name = nm;
   remember(p); show(p, my);
+}
+// שמות מוצרים בישראל לפי ברקוד, מקובצי שקיפות המחירים
+let namesP; const names = {};
+async function nameOf(code) {
+  if (names[code]) return names[code];
+  try {
+    const t = await (namesP ||= fetch('names.txt').then(r => { if (!r.ok) throw Error(r.status); return r.text(); })), i = ('\n' + t).indexOf('\n' + code + '\t');
+    if (i >= 0) names[code] = t.slice(i + code.length + 1).split('\n')[0];
+  } catch { namesP = null; }
+  return names[code] || '';
 }
 function fail(code) { missing(code, 1); }
 // מוצר שאין עליו ציון: שלוש דרכים להגיע לציון בכל זאת
 function missing(code, offline) {
-  const p = S.items[code];
-  main.innerHTML = `<section><h1>${offline ? 'אין חיבור למאגר' : p ? 'חסרים נתונים' : 'מוצר חדש בשבילי'}</h1><p>${offline ? 'אפשר לנסות שוב, או לקבל ציון גם בלי המאגר:' : 'עדיין אפשר לקבל ציון, באחת מהדרכים האלה:'}</p>${offline ? '<button id="again">ניסיון נוסף</button>' : ''}</section>
-  <section class="soft"><h2>מצלמים את התווית</h2><p>מצלמים ישר ומקרוב את הטבלה ״סימון תזונתי״, והמספרים יתמלאו לבד.</p><label class="btn main wide">צילום התווית<input id="lab" type="file" accept="image/*" capture="environment"></label><p id="labMsg" role="status"></p></section>
-  <section><h2>או מחפשים לפי שם</h2><input id="q" autocomplete="off" placeholder="למשל: במבה, קוטג׳ 5%" aria-label="שם המוצר"><ul class="list" id="res"></ul></section>
+  const p = S.items[code], name = p?.name || names[code] || '';
+  const PHOTO = `<section class="soft"><h2>מצלמים את התווית</h2><p>מצלמים ישר ומקרוב את הטבלה ״סימון תזונתי״, והמספרים יתמלאו לבד.</p><label class="btn main wide">צילום התווית<input id="lab" type="file" accept="image/*" capture="environment"></label><p id="labMsg" role="status"></p></section>`;
+  const FIND = `<section><h2>${name ? 'זה אחד מאלה?' : 'מחפשים לפי שם'}</h2>${name ? '<p>בוחרים את המוצר הזהה או הדומה ביותר.</p>' : ''}<input id="q" autocomplete="off" placeholder="למשל: במבה, קוטג׳ 5%" aria-label="שם המוצר"><ul class="list" id="res"></ul></section>`;
+  main.innerHTML = `<section><h1>${esc(name) || (offline ? 'אין חיבור למאגר' : 'מוצר חדש בשבילי')}</h1><p>${offline ? 'אין כרגע חיבור למאגר הרכיבים. אפשר לנסות שוב, או לקבל ציון גם בלעדיו:' : name ? 'זיהיתי את המוצר, אבל הערכים התזונתיים שלו לא במאגר. אפשר לקבל ציון באחת מהדרכים האלה:' : 'עדיין אפשר לקבל ציון, באחת מהדרכים האלה:'}</p>${offline ? '<button id="again">ניסיון נוסף</button>' : ''}</section>
+  ${name ? FIND : PHOTO}${name ? PHOTO : FIND}
   <section><h2>או ממלאים ביד</h2><div class="acts"><a class="btn" href="#e/${esc(code)}">מילוי מהתווית</a><button id="re">סריקה אחרת</button></div><p class="mut" style="margin-top:12px">ברקוד ${esc(code)}</p></section>`;
   $('#re').onclick = openCam;
   if (offline) $('#again').onclick = () => product(code);
   $('#q').oninput = () => search(code, $('#q').value);
-  if (p?.name) { $('#q').value = p.name; search(code, p.name); }
+  if (name) { const q = name.replace(/\d+([.,*/x]\d+)*\s*(גר(ם|')?|ג|ג'|מ"?ל|מל|מיל|ליטר|ל|קג|ק"ג|יח(')?|g|ml)(?![א-תa-z])/gi, ' ').replace(/\s+/g, ' ').trim(); $('#q').value = q; search(code, q); }
   $('#lab').onchange = async e => {
     const f = e.target.files[0], my = run; e.target.value = ''; if (!f) return;
     const say = t => { if ($('#labMsg')) $('#labMsg').textContent = t; };
@@ -114,12 +127,15 @@ async function search(code, text) {
   if (!w.length) return $('#res').innerHTML = '';
   let all; try { all = await foods(); } catch { if ($('#res')) $('#res').innerHTML = '<li>החיפוש לא נטען. בדקו את האינטרנט.</li>'; return; }
   if ($('#q')?.value !== at) return;
-  const need = Math.max(1, Math.ceil(w.length * .6));
-  const r = all.map(f => { const n = norm(f[0]), h = w.filter(x => n.includes(x)).length; return [h, n.length, f]; }).filter(x => x[0] >= need).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 12).map(x => fromFood(x[2], code));
+  all.N ||= all.map(f => ' ' + norm(f[0]).replace(/%/g, ' ') + ' ');
+  // מילה נדירה (במבה) שווה יותר ממילה נפוצה (חטיף)
+  const wt = w.map(x => x.replace(/%/g, '')).filter(Boolean).map(x => { const k = all.N.filter(n => n.includes(' ' + x)).length; return [x, k ? Math.log(all.length / k) + .5 : 2]; });
+  const tot = wt.reduce((a, x) => a + x[1], 0);
+  const r = all.map((f, i) => [wt.reduce((a, [x, v]) => a + (all.N[i].includes(' ' + x + ' ') ? v : all.N[i].includes(' ' + x) ? v * .8 : 0), 0), all.N[i].length, f]).filter(x => x[0] >= tot * .4).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 8).map(x => fromFood(x[2], code));
   $('#res').innerHTML = r.length ? r.map((p, i) => `<li><button class="item" data-i="${i}"><span><b>${esc(p.name)}</b></span>${chip(L.score(p).v)}</button></li>`).join('') : '<li class="mut">לא נמצא. נסו מילה אחת, או צלמו את התווית.</li>';
   $('#res').querySelectorAll('button').forEach(b => b.onclick = () => {
     const f = r[b.dataset.i], old = S.items[code];
-    remember(old ? { ...old, src: 'moh', moh: f.name, name: old.name || f.name, n: { ...f.n, ...Object.fromEntries(Object.entries(old.n).filter(x => x[1] != null)) } } : { ...f, moh: f.name });
+    remember(old ? { ...old, src: 'moh', moh: f.name, name: old.name || f.name, n: { ...f.n, ...Object.fromEntries(Object.entries(old.n).filter(x => x[1] != null)) } } : { ...f, name: names[code] || f.name, moh: f.name });
     open_(code);
   });
 }
@@ -199,7 +215,7 @@ function show(p, my) {
     ${p.ingText && hasPct ? `<details ${ing.every(i => i.p != null) ? "" : "open"}><summary>הרשימה המלאה</summary><p dir="auto">${esc(p.ingText.replace(/_/g, ''))}</p></details>` : ''}
     ${p.add.length ? `<details open><summary>תוספי מזון (${p.add.length})</summary>${p.add.map(a => `<div class="why"><span>${esc(ADD[a] || 'תוסף מאושר, אין לי הסבר עליו')}</span><b>E${esc(a)}</b></div>`).join('')}</details>` : ''}</section>
   ${n.kcal != null || n.sugar != null ? `<section class="soft"><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="5" value="${start}"><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
-  <section><p class="mut">${p.src === 'off' ? 'הנתונים מהמאגר הפתוח <a href="' + API + '/product/' + esc(p.code) + '">Open Food Facts</a>, שמתנדבים ממלאים, ויכולות להיות בו טעויות.' : p.src === 'moh' ? 'הערכים התזונתיים ממאגר התזונה הלאומי של משרד הבריאות, עבור ״' + esc(p.moh) + '״. ייתכן הבדל קטן מהאריזה שלכם.' : 'הנתונים מולאו מהתווית.'} הציון הוא חישוב של האפליקציה ולא ייעוץ רפואי. באלרגיה קובע רק מה שכתוב על האריזה.</p><a class="btn" href="#e/${esc(p.code)}">תיקון הנתונים</a></section>`;
+  <section><p class="mut">${p.src === 'off' ? 'הנתונים מהמאגר הפתוח <a href="' + API + '/product/' + esc(p.code) + '">Open Food Facts</a>, שמתנדבים ממלאים, ויכולות להיות בו טעויות.' : p.src === 'moh' ? 'הערכים התזונתיים ממאגר התזונה הלאומי של משרד הבריאות, עבור ״' + esc(p.moh) + '״. ייתכן הבדל קטן מהאריזה שלכם.' : 'הנתונים מולאו מהתווית.'} הציון הוא חישוב של האפליקציה ולא ייעוץ רפואי. באלרגיה קובע רק מה שכתוב על האריזה.</p><div class="acts"><a class="btn" href="#e/${esc(p.code)}">תיקון הנתונים</a><a class="btn" href="https://scouthealthapp.com/p/${esc(p.code)}" target="_blank" rel="noopener noreferrer">בדיקה גם ב-Scout</a></div></section>`;
 
   $('#re').onclick = openCam;
   $('#fav').onclick = e => { const on = S.fav.includes(p.code); S.fav = on ? S.fav.filter(c => c !== p.code) : [p.code, ...S.fav]; save(); e.target.textContent = on ? 'למועדפים' : 'הסרה מהמועדפים'; };
@@ -229,7 +245,7 @@ function show(p, my) {
 const altCache = {};
 
 function edit(code) {
-  const p = S.items[code] ? { ...S.items[code] } : { code, name: '', brand: '', img: '', qty: '', cats: [], n: {}, nova: null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null, serv: null, drink: false };
+  const p = S.items[code] ? { ...S.items[code] } : { code, name: names[code] || '', brand: '', img: '', qty: '', cats: [], n: {}, nova: null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null, serv: null, drink: false };
   const got = scanned?.code === code ? scanned.v : null; scanned = null;
   if (got) { const { na, bad, ...g } = got; p.n = { ...p.n, ...g, ...(na == null ? {} : { salt: na / 400 }) }; }
   const n = p.n, r = v => v == null ? '' : +(+v).toFixed(2);
