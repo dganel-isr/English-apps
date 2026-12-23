@@ -180,50 +180,129 @@ function compare(a, b) {
 }
 
 // ---- מצלמה ----
-let stream, timer, zx;
+let stream, timer, zx, native, camRun = 0, camId = '';
+const FMT = ['EAN-13', 'EAN-8', 'UPC-A'];
 const lib = () => zx ||= new Promise((ok, no) => {
-  const s = document.createElement('script'); s.src = 'lib/zxing.js'; s.onerror = () => { zx = null; no(Error('lib')); };
+  const s = document.createElement('script'); s.src = 'lib/zxing.js'; s.onerror = () => { zx = null; s.remove(); no(Error('lib')); };
   s.onload = () => { ZXingWASM.prepareZXingModule({ overrides: { locateFile: f => new URL('lib/' + f, document.baseURI).href } }); ok(ZXingWASM); };
   document.head.append(s);
 });
-const read = async img => (await (await lib()).readBarcodes(img, { formats: ['EAN-13', 'EAN-8', 'UPC-A'], tryHarder: true, maxNumberOfSymbols: 4 })).filter(r => r.isValid !== false).map(r => r.text);
-function hit(texts) {
-  for (const t of texts) { const c = L.toCode(t); if (c) { navigator.vibrate?.(60); closeCam(); const h = '#p/' + c; location.hash === h ? route() : location.hash = h; return true; } }
-  if (texts.length) $('#camMsg').textContent = 'זה לא קוד של מוצר. חפשו את הברקוד עם הפסים.';
-  return false;
+// הסורק המובנה של הטלפון (באנדרואיד) חזק יותר, אז הוא ראשון כשהוא קיים
+const phone = () => native ||= (async () => {
+  try { const f = await BarcodeDetector.getSupportedFormats(), w = ['ean_13', 'ean_8', 'upc_a'].filter(x => f.includes(x)); return w.includes('ean_13') ? new BarcodeDetector({ formats: w }) : null; } catch { return null; }
+})();
+const codesIn = l => l.map(L.toCode).filter(Boolean);
+async function read(cv) {
+  const d = await phone();
+  if (d) try { const r = codesIn((await d.detect(cv)).map(x => x.rawValue)); if (r.length) return r; } catch { native = Promise.resolve(null); }
+  return zxRead(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height));
 }
-let camRun = 0;
+async function zxRead(im) {
+  return codesIn((await (await lib()).readBarcodes(im, { formats: FMT, tryHarder: true, tryInvert: false, maxNumberOfSymbols: 2 })).filter(r => r.isValid !== false).map(r => r.text));
+}
+// חידוד לתמונה מטושטשת או חשוכה: ממצעים שורות נגד רעש, מחדדים לרוחב ומותחים ניגודיות
+function sharpen(cv, d, gain) {
+  const W = cv.width, H = cv.height, R = 8, rows = Math.floor(H / R), src = cv.getContext('2d').getImageData(0, 0, W, H).data;
+  const out = new ImageData(W, rows * 4), a = new Float32Array(W), o = new Float32Array(W);
+  for (let y = 0; y < rows; y++) {
+    a.fill(0);
+    for (let j = 0; j < R; j++) for (let x = 0, i = (y * R + j) * W * 4; x < W; x++, i += 4) a[x] += src[i] + 2 * src[i + 1] + src[i + 2];
+    for (let x = 0; x < W; x++) o[x] = a[x] + gain * (2 * a[x] - a[Math.max(0, x - d)] - a[Math.min(W - 1, x + d)]);
+    // ניגודיות מקומית לפי חלון סביב כל נקודה
+    const B = 48, lo = [], hi = [];
+    for (let x = 0; x < W; x += B) { let l = 1e9, h = -1e9; for (let k = x; k < Math.min(W, x + B); k++) { l = Math.min(l, o[k]); h = Math.max(h, o[k]); } lo.push(l); hi.push(h); }
+    for (let x = 0; x < W; x++) {
+      const k = x / B | 0, l = Math.min(lo[k], lo[k - 1] ?? 1e9, lo[k + 1] ?? 1e9), h = Math.max(hi[k], hi[k - 1] ?? -1e9, hi[k + 1] ?? -1e9);
+      const v = (o[x] - l) / (h - l || 1) * 255;
+      for (let j = 0; j < 4; j++) { const i = ((y * 4 + j) * W + x) * 4; out.data[i] = out.data[i + 1] = out.data[i + 2] = v; out.data[i + 3] = 255; }
+    }
+  }
+  return out;
+}
+const SHARP = [[3, 1.5], [4, 3], [2, 0]];
+const readSharp = async (cv, [d, g]) => zxRead(sharpen(cv, d, g));
+const cvs = document.createElement('canvas'), cx = cvs.getContext('2d', { willReadFrequently: true });
+function draw(src, x, y, w, h, max) {
+  const k = Math.min(1, max / Math.max(w, h));
+  cvs.width = Math.round(w * k); cvs.height = Math.round(h * k);
+  cx.drawImage(src, x, y, w, h, 0, 0, cvs.width, cvs.height);
+  return cvs;
+}
+// החלק של הווידאו שנמצא בתוך המסגרת הצהובה, עם שוליים
+function inFrame(v) {
+  const V = v.getBoundingClientRect(), F = $('.frame').getBoundingClientRect(), k = Math.max(V.width / v.videoWidth, V.height / v.videoHeight);
+  const ox = (v.videoWidth - V.width / k) / 2, oy = (v.videoHeight - V.height / k) / 2, m = 20;
+  const x = Math.max(0, ox + (F.left - V.left - m) / k), y = Math.max(0, oy + (F.top - V.top - m) / k);
+  return [x, y, Math.min(v.videoWidth - x, (F.width + 2 * m) / k), Math.min(v.videoHeight - y, (F.height + 2 * m) / k)];
+}
+function hit(c) { navigator.vibrate?.(60); closeCam(); const h = '#p/' + c; location.hash === h ? route() : location.hash = h; }
+const say = t => $('#camMsg').textContent = t;
+function stopCam() { camRun++; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $('#video').srcObject = null; }
+function closeCam() { stopCam(); $('#cam').hidden = true; }
 async function openCam() {
-  const my = ++camRun;
-  $('#cam').hidden = false; $('#torch').hidden = true; $('#camMsg').textContent = 'פותח מצלמה…';
+  stopCam();
+  const my = camRun, v = $('#video');
+  $('#cam').hidden = false; $('#torch').hidden = $('#zoom').hidden = $('#lens').hidden = true; say('פותח מצלמה…');
+  phone(); lib().catch(() => {});
   try {
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    const st = await navigator.mediaDevices.getUserMedia({ video: { ...(camId ? { deviceId: { exact: camId } } : { facingMode: 'environment' }), width: { ideal: 1920 }, height: { ideal: 1080 } } });
     if (my !== camRun) return st.getTracks().forEach(t => t.stop());
-    stream = st;
-    const v = $('#video'); v.srcObject = stream; await v.play(); await lib();
+    stream = st; v.srcObject = st; await v.play();
     if (my !== camRun) return;
-    $('#camMsg').textContent = 'כוונו את הברקוד לתוך המסגרת';
-    const tr = stream.getVideoTracks()[0];
-    if (tr.getCapabilities?.().torch) { let on = false; $('#torch').hidden = false; $('#torch').onclick = () => tr.applyConstraints({ advanced: [{ torch: on = !on }] }).catch(() => {}); }
-    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+    say('כוונו את הקווים לתוך המסגרת, במרחק של כ-15 ס״מ');
+    const tr = st.getVideoTracks()[0], cap = tr.getCapabilities?.() || {}, set = {};
+    const apply = o => { Object.assign(set, o); return tr.applyConstraints({ advanced: [{ ...set }] }).catch(() => {}); };
+    if (cap.focusMode?.includes('continuous')) await apply({ focusMode: 'continuous' });
+    if (cap.torch) { $('#torch').hidden = false; $('#torch').onclick = () => apply({ torch: !set.torch }); }
+    if (cap.zoom?.max >= 2) { $('#zoom').hidden = false; $('#zoom').textContent = 'זום 2×'; $('#zoom').onclick = () => { const z = set.zoom === 2 ? Math.max(1, cap.zoom.min) : 2; apply({ zoom: z }); $('#zoom').textContent = z === 2 ? 'זום 1×' : 'זום 2×'; }; }
+    const back = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput' && !/front|user|קדמית|selfie/i.test(d.label));
+    if (my !== camRun) return;
+    if (back.length > 1) { $('#lens').hidden = false; $('#lens').onclick = () => { const i = back.findIndex(d => d.deviceId === tr.getSettings().deviceId); camId = back[(i + 1) % back.length].deviceId; openCam(); }; }
+    const t0 = Date.now(); let n = 0, last = '', tip = false, bad = 0;
     const tick = async () => {
       if (my !== camRun) return;
-      if (v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; x.drawImage(v, 0, 0); try { const r = await read(x.getImageData(0, 0, c.width, c.height)); if (my !== camRun || hit(r)) return; } catch {} }
-      timer = setTimeout(tick, 150);
+      if (v.videoWidth) try {
+        // רוב הפעמים רק המסגרת, ומדי פעם כל התמונה
+        const full = ++n % 6 === 3, c = full ? draw(v, 0, 0, v.videoWidth, v.videoHeight, 1600) : draw(v, ...inFrame(v), 1600);
+        const r = n % 2 || full ? await read(c) : await readSharp(c, SHARP[(n / 2) % 3]);
+        if (my !== camRun) return;
+        bad = 0;
+        // שתי קריאות זהות, כדי לא לפתוח מוצר לא נכון
+        if (r.length) { if (r.includes(last)) return hit(last); last = r[0]; }
+      } catch { if (++bad === 5) say('הסורק לא נטען. בדקו את האינטרנט, או הקלידו את המספר.'); }
+      if (!tip && !bad && Date.now() - t0 > 8000) { tip = true; say('לא נקלט? הרחיקו קצת, הדליקו אור, או לחצו על ״צילום״.'); }
+      timer = setTimeout(tick, 60);
     };
     tick();
   } catch (e) {
-    if (my === camRun) $('#camMsg').textContent = e.name === 'NotAllowedError' ? 'אין הרשאה למצלמה. אשרו אותה בהגדרות הדפדפן, או בחרו תמונה.' : 'המצלמה לא נפתחה. אפשר לבחור תמונה של הברקוד.';
+    if (my !== camRun) return;
+    if (camId) { camId = ''; return openCam(); }
+    say(e.name === 'NotAllowedError' ? 'אין הרשאה למצלמה. אשרו אותה בהגדרות הדפדפן, או לחצו על ״צילום״.' : 'המצלמה לא נפתחה. לחצו על ״צילום״ וצלמו את הברקוד.');
   }
 }
-function closeCam() { camRun++; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $('#video').srcObject = null; $('#cam').hidden = true; }
+async function readPhoto(f) {
+  const b = await createImageBitmap(f), W = b.width, H = b.height;
+  try {
+    // כל התמונה בכמה גדלים, ואחר כך תקריב על המרכז
+    for (const a of [[0, 0, W, H, 1600], [0, 0, W, H, 2600], [0, 0, W, H, 900], [W * .15, H * .2, W * .7, H * .6, 1600], [W * .25, H * .3, W * .5, H * .4, 1400]]) {
+      const c = draw(b, ...a); let r = await read(c);
+      for (const q of SHARP) if (!r.length) r = await readSharp(c, q);
+      if (r.length) return r[0];
+    }
+  } finally { b.close(); }
+  return null;
+}
 $('#camClose').onclick = closeCam;
 $('#photo').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  $('#camMsg').textContent = 'קורא את התמונה…';
-  try { const r = await read(f); if (!hit(r) && !r.length) $('#camMsg').textContent = 'לא מצאתי ברקוד בתמונה. צלמו קרוב וחד יותר.'; } catch { $('#camMsg').textContent = 'לא הצלחתי לקרוא את התמונה.'; }
+  stopCam(); $('#cam').hidden = false; const my = camRun; say('קורא את התמונה…');
+  let c = null, err = false;
+  try { c = await readPhoto(f); } catch { err = true; }
+  if (my !== camRun) return;
+  if (c) return hit(c);
+  say(err ? 'לא הצלחתי לפתוח את התמונה. נסו שוב.' : 'לא מצאתי ברקוד. צלמו שוב, חד ומואר, או סגרו והקלידו את המספר.');
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden && stream) closeCam(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) { stopCam(); say('המצלמה נעצרה. לחצו על ״צילום״, או סגרו ונסו שוב.'); } });
 
 function route() {
   run++; closeCam(); scrollTo(0, 0);

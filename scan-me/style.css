@@ -37,7 +37,7 @@ summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:500}
 #cam{position:fixed;inset:0;background:#000;color:#fff;z-index:9}#video{width:100%;height:100%;object-fit:cover}
 .frame{position:absolute;inset:30% 9% 38%;border:4px solid var(--y);border-radius:16px;box-shadow:0 0 0 100vmax rgb(0 0 0/.45)}
 #camMsg{position:absolute;top:calc(24px + env(safe-area-inset-top));inset-inline:20px;text-align:center;font-size:19px;font-weight:500}
-.camBtns{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));inset-inline:12px;display:flex;gap:10px;justify-content:center}.camBtns>*{background:#17150f}
+.camBtns{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));inset-inline:12px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.camBtns>*{background:#17150f}
 #toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));inset-inline:16px;margin:auto;max-width:420px;background:#17150f;color:#fff;border:2px solid var(--y);border-radius:10px;padding:14px;text-align:center;z-index:10;opacity:0;pointer-events:none;transition:opacity .2s}#toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.acts>*{padding-inline:8px}
