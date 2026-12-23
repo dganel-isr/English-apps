@@ -9,9 +9,18 @@
     const s = d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0);
     return (10 - (s % 10)) % 10 === last;
   }
+  const check = c => String((10 - [...c].reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0) % 10) % 10);
+  // מדבקת שקילה של החנות: 27, קוד מוצר (6), מחיר באגורות (5), משקל בגרמים (5), 4 ספרות
+  function weighed(raw) {
+    const m = String(raw || '').replace(/[\s-]/g, '').match(/^27(\d{6})(\d{5})(\d{5})\d{4}$/);
+    if (!m || !+m[1] || !+m[3]) return null;
+    const c = '729000' + m[1];
+    return { code: c + check(c), grams: +m[3], price: +m[2] / 100 };
+  }
   // ברקוד רגיל, או QR של מוצר (GS1) שמכיל את אותו מספר
   function toCode(raw) {
-    const t = String(raw || '').trim();
+    const t = String(raw || '').trim(), w = weighed(t);
+    if (w) return w.code;
     let c = null;
     if (/^[\d\s-]+$/.test(t)) c = t.replace(/\D/g, '');
     else {
@@ -119,6 +128,6 @@
     if (p.tr.includes(key)) return 'trace';
     return 'unknown'; // היעדר סימון במאגר אינו הוכחה שהמוצר בטוח
   }
-  const api = { num, checksumOk, toCode, splitIngredients, enums, fromOFF, redLabels, score, band, alertState };
+  const api = { weighed, num, checksumOk, toCode, splitIngredients, enums, fromOFF, redLabels, score, band, alertState };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

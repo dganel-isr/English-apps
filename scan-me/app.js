@@ -61,7 +61,7 @@ function home() {
   ${h.length ? `<section><h2>נסרקו לאחרונה</h2><ul class="list">${h.map(p => item(p)).join('')}</ul></section>`
     : `<section><h2>רוצים לנסות בלי לסרוק?</h2><div class="row"><a class="btn" href="#p/3017620422003">נוטלה</a><a class="btn" href="#p/5449000000996">קוקה קולה</a></div></section>`}`;
   $('#go').onclick = openCam;
-  $('#man').onsubmit = e => { e.preventDefault(); const c = L.toCode($('#code').value); c ? location.hash = 'p/' + c : toast('המספר לא תקין. בדקו שהקלדתם את כל הספרות.'); };
+  $('#man').onsubmit = e => { e.preventDefault(); const t = $('#code').value.replace(/\D/g, ''), c = codeOf(t) || (t.length === 6 ? L.toCode('7290000' + t) : null); c ? location.hash = 'p/' + c : toast('המספר לא תקין. בדקו שהקלדתם את כל הספרות.'); };
 }
 
 let run = 0;
@@ -76,6 +76,12 @@ async function product(code) {
   }
   const nm = p?.name ? '' : await nameOf(code);
   if (my !== run) return;
+  if (!p && nm) {
+    // שם זהה בדיוק למזון במאגר משרד הבריאות: אין צורך לשאול
+    const f = (await foods().catch(() => [])).find(x => norm(x[0]) === norm(nm));
+    if (my !== run) return;
+    if (f) p = { ...fromFood(f, code), name: nm, moh: f[0] };
+  }
   if (!p) return missing(code);
   if (nm) p.name = nm;
   remember(p); show(p, my);
@@ -201,9 +207,9 @@ function show(p, my) {
   const ing = p.ing.map(i => ({ ...i, t: ING[(i.id || '').replace('en:', '')] || i.t.replace(/_/g, '') }));
   const top = ing.filter(i => i.p >= .5).slice(0, 8), hasPct = top.length > 1 || top.some(i => !i.est);
   const sw = (SWAPS.find(([r, , he]) => p.cats.some(c => r.test(c)) || (p.src !== 'off' && he?.test(p.name))) || [])[1];
-  const fav = S.fav.includes(p.code), start = p.serv || (p.drink ? 250 : 50);
+  const fav = S.fav.includes(p.code), pack = packs[p.code], start = pack ? Math.max(5, Math.min(2000, pack.grams)) : p.serv || (p.drink ? 250 : 50);
   main.innerHTML = `
-  <section class="${b.k}"><div class="top"><div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p></div>${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}</div>
+  <section class="${b.k}"><div class="top"><div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p>${pack ? `<p>באריזה שלכם: ${pack.grams} גרם, ${pack.price.toFixed(2)} ₪</p>` : ''}</div>${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}</div>
     ${s.v == null ? `<h2 style="margin-top:16px">עוד אין ציון</h2><p>במאגר חסרים: ${s.miss.join(', ')}. אפשר להשלים בקלות.</p><a class="btn main" href="#m/${esc(p.code)}">השלמת הנתונים</a>`
     : `<div class="num">${s.v}<i>מתוך 100</i></div><h2>${b.t}</h2><div class="scale"><i style="inset-inline-start:${s.v}%"></i></div><div class="ends"><span>1</span><span>100</span></div>`}</section>
   ${yes.length || tr.length ? `<section class="warn"><h2>שימו לב</h2>${yes.length ? `<p>לפי המאגר, במוצר: ${yes.map(a => a[0]).join(', ')}</p>` : ''}${tr.length ? `<p>עלול להכיל: ${tr.map(a => a[0]).join(', ')}</p>` : ''}</section>` : ''}
@@ -215,7 +221,7 @@ function show(p, my) {
   <section><h2>הרכיבים והכמויות</h2>${hasPct ? top.map(i => `<div class="bar"><div><span>${esc(i.t)}</span><span>${i.est ? 'בערך ' : ''}${i.p < 10 ? +i.p.toFixed(1) : Math.round(i.p)}%</span></div><u style="width:${Math.min(100, i.p)}%"></u></div>`).join('') + (top.some(i => i.est) ? '<small>״בערך״: הערכה של המאגר לפי סדר הרכיבים, לא נתון של היצרן.</small>' : '') : ing.length ? `<ul class="swap">${ing.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul><small>הרכיבים מסודרים מהכמות הגדולה לקטנה.</small>` : '<p>רשימת הרכיבים חסרה במאגר.</p>'}
     ${p.ingText && hasPct ? `<details ${ing.every(i => i.p != null) ? "" : "open"}><summary>הרשימה המלאה</summary><p dir="auto">${esc(p.ingText.replace(/_/g, ''))}</p></details>` : ''}
     ${p.add.length ? `<details open><summary>תוספי מזון (${p.add.length})</summary>${p.add.map(a => `<div class="why"><span>${esc(ADD[a] || 'תוסף מאושר, אין לי הסבר עליו')}</span><b>E${esc(a)}</b></div>`).join('')}</details>` : ''}</section>
-  ${n.kcal != null || n.sugar != null ? `<section class="soft"><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="5" value="${start}"><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
+  ${n.kcal != null || n.sugar != null ? `<section class="soft"><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="${pack ? 1 : 5}" value="${start}"><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
   <section><p class="mut">${p.src === 'off' ? 'הנתונים מהמאגר הפתוח <a href="' + API + '/product/' + esc(p.code) + '">Open Food Facts</a>, שמתנדבים ממלאים, ויכולות להיות בו טעויות.' : p.src === 'moh' ? 'הערכים התזונתיים ממאגר התזונה הלאומי של משרד הבריאות, עבור ״' + esc(p.moh) + '״. ייתכן הבדל קטן מהאריזה שלכם.' : 'הנתונים מולאו מהתווית.'} הציון הוא חישוב של האפליקציה ולא ייעוץ רפואי. באלרגיה קובע רק מה שכתוב על האריזה.</p><div class="acts"><a class="btn" href="#e/${esc(p.code)}">תיקון הנתונים</a><a class="btn" href="https://scouthealthapp.com/p/${esc(p.code)}" target="_blank" rel="noopener noreferrer">בדיקה גם ב-Scout</a></div></section>`;
 
   $('#re').onclick = openCam;
@@ -292,7 +298,7 @@ function compare(a, b) {
 
 // ---- מצלמה ----
 let stream, timer, zx, native, camRun = 0, camId = '';
-const FMT = ['EAN-13', 'EAN-8', 'UPC-A'];
+const FMT = ['EAN-13', 'EAN-8', 'UPC-A', 'Code128'];
 const lib = () => zx ||= new Promise((ok, no) => {
   const s = document.createElement('script'); s.src = 'lib/zxing.js'; s.onerror = () => { zx = null; s.remove(); no(Error('lib')); };
   s.onload = () => { ZXingWASM.prepareZXingModule({ overrides: { locateFile: f => new URL('lib/' + f, document.baseURI).href } }); ok(ZXingWASM); };
@@ -300,16 +306,19 @@ const lib = () => zx ||= new Promise((ok, no) => {
 });
 // הסורק המובנה של הטלפון (באנדרואיד) חזק יותר, אז הוא ראשון כשהוא קיים
 const phone = () => native ||= (async () => {
-  try { const f = await BarcodeDetector.getSupportedFormats(), w = ['ean_13', 'ean_8', 'upc_a'].filter(x => f.includes(x)); return w.includes('ean_13') ? new BarcodeDetector({ formats: w }) : null; } catch { return null; }
+  try { const f = await BarcodeDetector.getSupportedFormats(), w = ['ean_13', 'ean_8', 'upc_a', 'code_128'].filter(x => f.includes(x)); return w.includes('ean_13') ? new BarcodeDetector({ formats: w }) : null; } catch { return null; }
 })();
-const codesIn = l => l.map(L.toCode).filter(Boolean);
+// ברקוד ארוך (Code 128) מתקבל רק אם הוא מדבקת שקילה, כי בסוג הזה יש קריאות שווא
+const packs = {};
+const codeOf = t => { const w = L.weighed(t); if (w) packs[w.code] = w; return L.toCode(t); };
+const codesIn = l => l.filter(x => !/^code_?128$/i.test(x.format) || L.weighed(x.text)).map(x => codeOf(x.text)).filter(Boolean);
 async function read(cv) {
   const d = await phone();
-  if (d) try { const r = codesIn((await d.detect(cv)).map(x => x.rawValue)); if (r.length) return r; } catch { native = Promise.resolve(null); }
+  if (d) try { const r = codesIn((await d.detect(cv)).map(x => ({ format: x.format, text: x.rawValue }))); if (r.length) return r; } catch { native = Promise.resolve(null); }
   return zxRead(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height));
 }
 async function zxRead(im) {
-  return codesIn((await (await lib()).readBarcodes(im, { formats: FMT, tryHarder: true, tryInvert: false, maxNumberOfSymbols: 2 })).filter(r => r.isValid !== false).map(r => r.text));
+  return codesIn((await (await lib()).readBarcodes(im, { formats: FMT, tryHarder: true, tryInvert: false, maxNumberOfSymbols: 2 })).filter(r => r.isValid !== false));
 }
 // חידוד לתמונה מטושטשת או חשוכה: ממצעים שורות נגד רעש, מחדדים לרוחב ומותחים ניגודיות
 function sharpen(cv, d, gain) {
