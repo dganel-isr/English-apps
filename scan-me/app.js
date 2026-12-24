@@ -1,7 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 8;
+const VERSION = 9;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -231,7 +231,7 @@ function show(p, my) {
   <section><h2>הרכיבים והכמויות</h2>${hasPct ? top.map(i => `<div class="bar"><div><span>${esc(i.t)}</span><span>${i.est ? 'בערך ' : ''}${i.p < 10 ? +i.p.toFixed(1) : Math.round(i.p)}%</span></div><u style="width:${Math.min(100, i.p)}%"></u></div>`).join('') + (top.some(i => i.est) ? '<small>״בערך״: הערכה של המאגר לפי סדר הרכיבים, לא נתון של היצרן.</small>' : '') : ing.length ? `<ul class="swap">${ing.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul><small>הרכיבים מסודרים מהכמות הגדולה לקטנה.</small>` : '<p>רשימת הרכיבים חסרה במאגר.</p>'}
     ${p.ingText && hasPct ? `<details ${ing.every(i => i.p != null) ? "" : "open"}><summary>הרשימה המלאה</summary><p dir="auto">${esc(p.ingText.replace(/_/g, ''))}</p></details>` : ''}
     ${p.add.length ? `<details open><summary>תוספי מזון (${p.add.length})</summary>${p.add.map(a => `<div class="why"><span>${esc(ADD[a] || 'תוסף מאושר, אין לי הסבר עליו')}</span><b>E${esc(a)}</b></div>`).join('')}</details>` : ''}</section>
-  ${n.kcal != null || n.sugar != null ? `<section class="soft"><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="${pack ? 1 : 5}" value="${start}"><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
+  ${n.kcal != null || n.sugar != null ? `<section class="soft"><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="${pack ? 1 : 5}" value="${start}"><div class="acts" style="margin-bottom:14px"><button type="button" id="by100">ל-100 ${u}, כמו בתווית</button>${start !== 100 ? `<button type="button" id="byStart">${start} ${u}</button>` : ''}</div><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><p id="per" style="font-weight:500"></p><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
   <section><p class="mut">${p.src === 'off' ? 'הנתונים מהמאגר הפתוח <a href="' + API + '/product/' + esc(p.code) + '">Open Food Facts</a>, שמתנדבים ממלאים, ויכולות להיות בו טעויות.' : p.src === 'moh' ? 'הערכים התזונתיים ממאגר התזונה הלאומי של משרד הבריאות, עבור ״' + esc(p.moh) + '״. ייתכן הבדל קטן מהאריזה שלכם.' : 'הנתונים מולאו מהתווית.'} הציון הוא חישוב של האפליקציה ולא ייעוץ רפואי. באלרגיה קובע רק מה שכתוב על האריזה.</p><div class="acts"><a class="btn" href="#e/${esc(p.code)}">תיקון הנתונים</a>${inner(p.code) ? '' : `<a class="btn" href="https://scouthealthapp.com/p/${esc(p.code)}" target="_blank" rel="noopener noreferrer">בדיקה גם ב-Scout</a>`}</div></section>`;
 
   $('#re').onclick = openCam;
@@ -244,11 +244,14 @@ function show(p, my) {
   if (amt) {
     const draw = () => {
       const g = +amt.value, f = v => v == null ? null : v * g / 100, sp = f(n.sugar) == null ? null : f(n.sugar) / 4;
-      $('#amtT').textContent = `${g} ${u}`;
-      $('#fact').innerHTML = [[f(n.kcal) == null ? '?' : Math.round(f(n.kcal)), 'קלוריות'], [sp == null ? '?' : +sp.toFixed(1), 'כפיות סוכר'], [f(n.salt) == null ? '?' : Math.round(f(n.salt) * 400 / 20) + '%', 'מהנתרן היומי']].map(([a, t]) => `<div><b>${a}</b>${t}</div>`).join('');
+      $('#amtT').textContent = `${g} ${u}` + (pack ? (g === pack.grams ? ', כל האריזה' : '') : g === gramsIn(p.name) ? ', המשקל שבשם המוצר' : '');
+      $('#per').textContent = n.sugar == null || g === 100 ? '' : `ב-100 ${u}: ${+(n.sugar / 4).toFixed(2)} כפיות סוכר.`;
+      $('#fact').innerHTML = [[f(n.kcal) == null ? '?' : Math.round(f(n.kcal)), 'קלוריות'], [sp == null ? '?' : +sp.toFixed(2), 'כפיות סוכר'], [f(n.salt) == null ? '?' : Math.round(f(n.salt) * 400 / 20) + '%', 'מהנתרן היומי']].map(([a, t]) => `<div><b>${a}</b>${t}</div>`).join('');
       $('#cubes').innerHTML = '<i></i>'.repeat(Math.min(40, Math.round(sp || 0)));
     };
     amt.oninput = draw; draw();
+    $('#by100').onclick = () => { amt.value = 100; draw(); };
+    if ($('#byStart')) $('#byStart').onclick = () => { amt.value = start; draw(); };
   }
   if (s.v == null) return;
   const alt = h => { if (my === run && $('#alt')) $('#alt').innerHTML = h; };
@@ -267,7 +270,7 @@ function edit(code) {
   if (got) { const { na, bad, ...g } = got; p.n = { ...p.n, ...g, ...(na == null ? {} : { salt: na / 400 }) }; }
   const n = p.n, r = v => v == null ? '' : +(+v).toFixed(2);
   const F = [['kcal', 'קלוריות', r(n.kcal)], ['sugar', 'סוכרים (גרם)', r(n.sugar)], ['sat', 'שומן רווי (גרם)', r(n.sat)], ['na', 'נתרן (מ״ג)', n.salt == null ? '' : Math.round(n.salt * 400)], ['fiber', 'סיבים (גרם), לא חובה', r(n.fiber)], ['protein', 'חלבון (גרם), לא חובה', r(n.protein)]];
-  main.innerHTML = `<section><h1>מהתווית</h1>${got ? '<p><b>קראתי את התווית. בדקו כל מספר מול האריזה</b>, כי הקריאה יכולה לטעות. שדה ריק צריך להשלים.</p>' + (got.bad ? '<p class="note">לא הצלחתי לאמת את המספרים מול הקלוריות. ייתכן שאחד מהם נקרא לא נכון.</p>' : '') : ''}<p>המספרים מהעמודה של 100 גרם או 100 מ״ל.</p><form id="ed"><label class="f">שם המוצר<input id="e_name" required value="${esc(p.name)}"></label>
+  main.innerHTML = `<section><h1>מהתווית</h1>${got ? '<p><b>קראתי את התווית. בדקו כל מספר מול האריזה</b>, כי הקריאה יכולה לטעות. שדה ריק צריך להשלים.</p>' + (got.bad ? '<p class="note">לא הצלחתי לאמת את המספרים מול הקלוריות. ייתכן שאחד מהם נקרא לא נכון.</p>' : '') : ''}<p>המספרים מהעמודה של 100 גרם או 100 מ״ל. באבקה להכנה, כמו פודינג, עדיף להעתיק מהעמודה של 100 גרם <b>מוכן</b>.</p><form id="ed"><label class="f">שם המוצר<input id="e_name" required value="${esc(p.name)}"></label>
   <label class="f">סוג<select id="e_drink"><option value="">אוכל</option><option value="1" ${p.drink ? 'selected' : ''}>שתייה</option></select></label>
   <div class="two">${F.map(([k, t, v], i) => `<label class="f">${t}<input id="e_${k}" type="number" inputmode="decimal" min="0" max="${k === 'na' ? 40000 : k === 'kcal' ? 900 : 100}" step="any" ${i < 4 ? 'required' : ''} value="${v}"></label>`).join('')}</div>
   <label class="f">רכיבים, מופרדים בפסיקים<textarea id="e_ing" rows="4">${esc(p.ingText)}</textarea></label><button class="main">חישוב ציון</button></form></section>`;
