@@ -1,7 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 9;
+const VERSION = 10;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -136,17 +136,23 @@ const norm = t => String(t).replace(/["'׳״`]/g, '').replace(/[^\u05d0-\u05eaa-
 const ULTRA = /^(חטיף|משקה קל|משקה אנרגיה|ממתק|סוכרי|נקניק|גלידה|מעדן|עוגיות|ופל|קרמבו|דגני בוקר)/;
 const fromFood = (f, code) => ({ code, src: 'moh', name: f[0], brand: '', img: '', qty: '', cats: [], water: /^מים( מינרל|,|$)/.test(f[0]), drink: /^(משקה|מיץ|מים|נקטר|תה|קפה|בירה|יין|סודה)(?=[ ,]|$)/.test(f[0]), serv: null,
   n: { kcal: f[1], sugar: f[2], sat: f[3], salt: f[4] == null ? null : f[4] / 400, fiber: f[5], protein: f[6], fruit: null }, nova: ULTRA.test(f[0]) ? 4 : null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null });
+// יחיד ורבים נחשבים אותה מילה: שקד ושקדים, גבינה וגבינות
+const FIN = { 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' };
+const stem = w => (w.length > 4 ? w.replace(/(יות|ים|ות)$/, x => x === 'יות' ? 'י' : '') : w).replace(/^(.{3,})[הת]$/, '$1').replace(/[םןץףך]$/, c => FIN[c]);
 async function search(code, text) {
   if ($('#fuder')) $('#fuder').href = 'https://www.fuder.co.il/' + (text.trim() ? '?s=' + encodeURIComponent(text.trim()) : 'foods/');
-  const w = norm(text).replace(/\d+ ?(גרם|גר|ג|מל|ליטר)(?= |$)/g, ' ').split(' ').filter(x => x.length > 1), at = text;
+  let w = norm(text).replace(/\d+ ?(גרם|גר|ג|מל|ליטר)(?= |$)/g, ' ').split(' ').filter(x => x.length > 1), at = text;
   if (!w.length) return $('#res').innerHTML = '';
+  // באגוזים ושקדים "טבעי" פירושו לא קלוי
+  if (/^(שקד|אגוז|בוטנ|קשיו|פיסטוק|פקאנ|צנובר|גרעינ|לוז)/.test(stem(w[0]))) w = w.flatMap(x => /^טבעי/.test(x) ? ['לא', 'קלויים'] : [x]);
   let all; try { all = await foods(); } catch { if ($('#res')) $('#res').innerHTML = '<li>החיפוש לא נטען. בדקו את האינטרנט.</li>'; return; }
   if ($('#q')?.value !== at) return;
-  all.N ||= all.map(f => ' ' + norm(f[0]).replace(/%/g, ' ') + ' ');
-  // מילה נדירה (במבה) שווה יותר ממילה נפוצה (חטיף)
-  const wt = w.map(x => x.replace(/%/g, '')).filter(Boolean).map(x => { const k = all.N.filter(n => n.includes(' ' + x)).length; return [x, k ? Math.log(all.length / k) + .5 : 2]; });
-  const tot = wt.reduce((a, x) => a + x[1], 0);
-  const r = all.map((f, i) => [wt.reduce((a, [x, v]) => a + (all.N[i].includes(' ' + x + ' ') ? v : all.N[i].includes(' ' + x) ? v * .8 : 0), 0), all.N[i].length, f]).filter(x => x[0] >= tot * .4).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 8).map(x => fromFood(x[2], code || foodCode(x[2][0])));
+  all.N ||= all.map(f => { const n = norm(f[0]).replace(/%/g, ' '); return { t: ' ' + n + ' ', w: new Set(n.split(' ').map(stem)), first: stem(n.split(' ')[0]) }; });
+  const fit = (n, x, st) => n.t.includes(' ' + x + ' ') ? 1 : n.w.has(st) ? .95 : n.t.includes(' ' + x) ? .8 : 0;
+  // מילה נדירה (במבה) שווה יותר ממילה נפוצה (חטיף), והמילה הראשונה היא בדרך כלל המוצר עצמו
+  const wt = w.map(x => x.replace(/%/g, '')).filter(Boolean).map((x, i) => { const st = stem(x), k = all.N.filter(n => fit(n, x, st)).length; return [x, st, (k ? Math.log(all.length / k) + .5 : 2) * (i ? 1 : 1.5)]; });
+  const tot = wt.reduce((a, x) => a + x[2], 0);
+  const r = all.map((f, i) => [wt.reduce((a, [x, st, v]) => a + fit(all.N[i], x, st) * v, 0), all.N[i].t.length, f, all.N[i].first === wt[0]?.[1] ? 1.5 : 0]).filter(x => x[0] >= tot * .4).sort((a, b) => b[0] + b[3] - a[0] - a[3] || a[1] - b[1]).slice(0, 8).map(x => fromFood(x[2], code || foodCode(x[2][0])));
   $('#res').innerHTML = r.length ? r.map((p, i) => `<li><button class="item" data-i="${i}"><span><b>${esc(p.name)}</b></span>${chip(L.score(p).v)}</button></li>`).join('') : '<li class="mut">לא נמצא. נסו מילה אחת, או צלמו את התווית.</li>';
   $('#res').querySelectorAll('button').forEach(b => b.onclick = () => {
     const f = r[b.dataset.i], g = gramsIn(at), id = code || f.code, old = S.items[id];
