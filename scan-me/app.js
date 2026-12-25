@@ -1,7 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 18;
+const VERSION = 19;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -50,7 +50,7 @@ const plain = q => !/מסטיק|תוסף|אבקת חלבון|תינוק|formula|
 // מוצרי מדף עם תמונת אריזה וציון. שמות בעברית קודם
 async function onShelf(cats) {
   const D = await shelfDB(), dry = cats.some(c => /snacks|biscuits|chocolates|cereals/.test(c));
-  return (D.good ||= D.all.filter(q => q.img && plain(q)).map(q => ({ q, ...L.score(q) })).filter(x => x.v != null)).filter(x => x.q.cats.some(c => cats.includes(c)) && (!dry || x.q.n.kcal >= 250));
+  return (D.good ||= D.all.filter(q => q.img && plain(q) && !L.alcohol(q)).map(q => ({ q, ...L.score(q) })).filter(x => x.v != null)).filter(x => x.q.cats.some(c => cats.includes(c)) && (!dry || x.q.n.kcal >= 250));
 }
 async function alternatives(p, sc) {
   const c = CATS.find(c => c[2].test(p.moh || p.name)), own = [...new Set([...p.cats, ...(c ? [c[3]] : [])])], tight = own.filter(x => !WIDE.test(x));
@@ -132,16 +132,17 @@ const foodCode = n => { let h = 7; for (const ch of n) h = (h * 31 + ch.charCode
 const gramsIn = t => { const m = String(t).match(/(?:^|[^\d*xX.])(\d{2,3})\s*(?:גרם|גר|ג|מ["״]?ל)(?![א-ת])/); return m && +m[1] >= 10 && +m[1] <= 100 ? +m[1] : null; };
 let run = 0;
 const open_ = c => { const h = '#p/' + c; location.hash === h ? route() : location.hash = h; };
+const own = c => { const o = OWN[c]; return o ? { code: c, src: 'pack', name: o.name, brand: o.brand, img: '', qty: o.qty, cats: [], drink: !!o.drink, water: false, serv: null, alco: o.alco, abv: o.abv, n: { kcal: o.kcal }, nova: null, add: L.enums(o.ing), ing: L.splitIngredients(o.ing), ingText: o.ing, al: o.al, tr: [], vegan: null } : null; };
 const fromShelf = c => shelfDB().then(D => { const q = D.by.get(c); return q && L.score(q).v != null ? { ...q } : null; }).catch(() => null);
 async function product(code) {
   const my = ++run;
   let p = S.items[code];
   if (!p || p.src === 'off' || p.src === 'shelf') {
     if (!p) main.innerHTML = '<section><h1>בודק…</h1><p>מחפש את המוצר במאגר</p></section>';
-    try { p = (inner(code) ? await foods().then(l => { const f = l.find(f => foodCode(f[0]) === code); return f && { ...fromFood(f, code), moh: f[0] }; }) : await load(code)) || p || await fromShelf(code); }
+    try { p = own(code) || (inner(code) ? await foods().then(l => { const f = l.find(f => foodCode(f[0]) === code); return f && { ...fromFood(f, code), moh: f[0] }; }) : await load(code)) || p || await fromShelf(code); }
     catch { p ||= await fromShelf(code); if (!p) { await nameOf(code); if (my === run) fail(code); return; } toast('אין חיבור, מוצג המידע השמור'); }
   }
-  const nm = p && (p.src === 'me' || inner(code) || /[א-ת]/.test(p.name)) ? '' : await nameOf(code);
+  const nm = p && (p.src === 'me' || p.src === 'pack' || inner(code) || /[א-ת]/.test(p.name)) ? '' : await nameOf(code);
   if (my !== run) return;
   if (!p && nm) {
     // שם זהה בדיוק למזון במאגר משרד הבריאות: אין צורך לשאול
@@ -150,6 +151,7 @@ async function product(code) {
     if (f) p = { ...fromFood(f, code), name: nm, moh: f[0] };
   }
   if (!p) return missing(code);
+  if (L.alcohol(p)) p.drink = true;
   if (nm) p.name = nm;
   const was = S.items[code];
   if (was && was !== p && was.picFor === p.name) { p.like = was.like; p.wiki = was.wiki; p.picFor = was.picFor; if (!p.img) p.img = was.img; }
@@ -189,7 +191,7 @@ function missing(code, offline) {
     const say = t => { if ($('#labMsg')) $('#labMsg').textContent = t; };
     try {
       const v = await readLabel(f, say); if (my !== run) return;
-      if (Object.keys(v).filter(k => k !== 'bad').length < 2) return say('לא הצלחתי לקרוא את הטבלה. צלמו שוב, ישר, מקרוב ובלי צל או ברק.');
+      if (Object.keys(v).filter(k => k !== 'bad').length < (v.abv ? 1 : 2)) return say('לא הצלחתי לקרוא את הטבלה. צלמו שוב, ישר, מקרוב ובלי צל או ברק.');
       scanned = { code, v }; location.hash = 'e/' + code;
     } catch { if (my === run) say('הקריאה נכשלה. בדקו את האינטרנט ונסו שוב, או מלאו ביד.'); }
   };
@@ -281,7 +283,7 @@ async function readLabel(file, say) {
 }
 
 // ---- מסך התוצאה ----
-const IC = { nutri: '<path d="M4 20V9h4v11zM10 20V4h4v16zM16 20v-8h4v8z"/>', rank: '<path d="M4 6h16M4 12h11M4 18h6"/>', sugar: '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>', salt: '<path d="M8 8h8l2 12H6zM9 8a3 4 0 0 1 6 0M10 5.5h.01M14 5.5h.01M12 4.5h.01"/>', sat: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>', kcal: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 1 2 3 1 3-7z"/>', nova: '<path d="M3 20V10l6 4v-4l6 4V6h5v14z"/>', add: '<path d="M10 3h4M11 3v6L5 19a1.5 1.5 0 0 0 1 2h12a1.5 1.5 0 0 0 1-2L13 9V3M8 15h8"/>', ing: '<path d="M5 6h.01M9 6h11M5 12h.01M9 12h11M5 18h.01M9 18h11"/>', good: '<path d="M12 21V11M12 11C6 11 4 7 4 4c5 0 8 3 8 7zM12 14c5 0 8-3 8-7-5 0-8 3-8 7z"/>' };
+const IC = { alc: '<path d="M7 3h10l-1 8a4 4 0 0 1-8 0zM12 15v6M8 21h8"/>', nutri: '<path d="M4 20V9h4v11zM10 20V4h4v16zM16 20v-8h4v8z"/>', rank: '<path d="M4 6h16M4 12h11M4 18h6"/>', sugar: '<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>', salt: '<path d="M8 8h8l2 12H6zM9 8a3 4 0 0 1 6 0M10 5.5h.01M14 5.5h.01M12 4.5h.01"/>', sat: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>', kcal: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 1 2 3 1 3-7z"/>', nova: '<path d="M3 20V10l6 4v-4l6 4V6h5v14z"/>', add: '<path d="M10 3h4M11 3v6L5 19a1.5 1.5 0 0 0 1 2h12a1.5 1.5 0 0 0 1-2L13 9V3M8 15h8"/>', ing: '<path d="M5 6h.01M9 6h11M5 12h.01M9 12h11M5 18h.01M9 18h11"/>', good: '<path d="M12 21V11M12 11C6 11 4 7 4 4c5 0 8 3 8 7zM12 14c5 0 8-3 8-7-5 0-8 3-8 7z"/>' };
 const ico = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
 const tag = ([t, k]) => `<em class="tag ${k}">${t}</em>`;
 const ring = (v, big) => `<span class="ring ${L.band(v).k} ${big ? 'big' : ''}" role="img" aria-label="${v == null ? 'אין ציון' : `ציון ${v} מתוך 100`}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/>${v == null ? '' : `<circle class="arc" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${v} 100"/>`}</svg><b>${v ?? '?'}</b><small dir="ltr">/100</small></span>`;
@@ -298,11 +300,13 @@ function show(p, my) {
   const s = L.score(p), b = L.band(s.v), red = L.redLabels(p), n = p.n, u = p.drink ? 'מ״ל' : 'גרם', pr = L.processing(p), f1 = v => +(+v).toFixed(1);
   const al = S.alerts.map(a => [ALERTS[a], L.alertState(p, a)]), yes = al.filter(a => a[1] === 'yes'), tr = al.filter(a => a[1] === 'trace'), unk = al.filter(a => a[1] === 'unknown');
   const ing = p.ing.map(i => { const en = (i.t.match(/^\s*E[\s-]?(\d{3,4})/i) || [])[1], e = explainIng(i) || (ADD[en] ? [0, `E${en}`, 'add', `${ADD[en]}. ${ENOTE[en] || ''}`] : null), raw = i.t.replace(/_/g, ''); return { ...i, e, t: ING[(i.id || '').replace('en:', '')] || (/[א-ת]/.test(raw) ? raw : e?.[1] || raw) }; });
-  const sw = (SWAPS.find(([r, , he]) => p.cats.some(c => r.test(c)) || (p.src !== 'off' && he?.test(p.name))) || [])[1];
+  const alc = L.alcohol(p);
+  const sw = alc ? DRY : (SWAPS.find(([r, , he]) => p.cats.some(c => r.test(c)) || (p.src !== 'off' && he?.test(p.name))) || [])[1];
   const fav = S.fav.includes(p.code), pack = packs[p.code], start = pack ? Math.max(5, Math.min(2000, pack.grams)) : portion[p.code] || p.serv || gramsIn(p.name) || (p.drink ? 250 : 50);
   const W = k => s.why.find(w => w.k === k), pts = w => w ? `<p class="mut">השפעה על הציון: <b dir="ltr">${w.d > 0 ? '+' : '−'}${Math.abs(w.d)}</b></p>` : '<p class="mut">לא מוריד מהציון.</p>';
   const lvl = (v, hi) => v > hi ? ['גבוה', 'd'] : v > hi / 2 ? ['בינוני', 'c'] : ['נמוך', 'a'], H = p.drink ? { sugar: 5, sat: 3, salt: 300 } : { sugar: 10, sat: 4, salt: 400 };
   const cards = [];
+  if (alc) cards.push(card('alc', 'אלכוהול', alc.abv == null ? 'האחוז לא ידוע' : `${alc.est ? 'בערך ' : ''}${f1(alc.abv)}% מהנפח`, ['כדאי להגביל', 'd'], `<p>${W('alc')?.x || ''}</p>${alc.abv == null ? '' : `<p>ב-330 מ״ל יש כ-${Math.round(alc.abv * 3.3 * .789)} גרם אלכוהול.</p>`}<p>מגיל 18 בלבד. לא לפני נהיגה, לא בהיריון, ולא עם תרופות בלי לשאול רופא או רוקח.</p>${pts(W('alc'))}`));
   if (pr.v) { const x = LONG[pr.v]; cards.push(card('nova', 'רמת עיבוד', pr.est ? 'אומדן שלנו' : 'לפי המאגר', [x[0], x[1]], `<p>${x[2]}</p>${pr.signs?.length ? `<p>הסימנים: ${esc(pr.signs.slice(0, 4).join(', '))}.</p>` : ''}${pts(W('nova'))}<p class="mut">יש 4 רמות: לא מעובד, מרכיב למטבח, מעובד ומעובד מאוד (שיטת NOVA).</p>`)); }
   if (p.ing.length || p.add.length) {
     const rs = p.add.map(L.riskOf), mx = Math.max(-1, ...rs.map(r => r ?? -1));
@@ -318,20 +322,20 @@ function show(p, my) {
   const sum = Object.keys(KIND).map(k => [k, ing.filter(i => i.e?.[2] === k).length]).filter(x => x[1]);
   cards.push(ing.length ? card('ing', `רכיבים (${ing.length})`, sum.map(([k, c]) => `${KIND[k][0]}: ${c}`).join(' · '), null, `<p class="mut">החוק מחייב לכתוב קודם את הרכיב שיש ממנו הכי הרבה.</p><ol class="ings">${ing.map((i, x) => `<li><div><b>${esc(i.t)}</b>${i.p != null && i.p >= .1 ? `<span>${i.est ? 'בערך ' : ''}${i.p < 10 ? f1(i.p) : Math.round(i.p)}%</span>` : ''}${i.e ? tag(KIND[i.e[2]]) : ''}</div>${i.p >= .5 ? `<u style="width:${Math.min(100, i.p)}%"></u>` : ''}<p>${x === 0 ? 'הרכיב העיקרי. ' : ''}${i.e ? i.e[3] : 'אין לי עדיין הסבר על הרכיב הזה.'}</p></li>`).join('')}</ol>${ing.some(i => i.est && i.p >= .5) ? '<small>״בערך״: הערכה של המאגר לפי סדר הרכיבים, לא נתון של היצרן.</small>' : ''}`)
     : card('ing', 'רכיבים', 'הרשימה חסרה', ['חסר', 'x'], `<p>מצלמים את הרשימה מהאריזה ומקבלים הסבר על כל רכיב וציון מדויק יותר.</p><a class="btn main" href="#e/${esc(p.code)}">הוספת רכיבים</a>`));
-  if (q.length) cards.push(card('nutri', 'איכות תזונתית', `ב-100 ${u}`, s.v == null ? null : qs >= -4 ? ['גבוהה', 'a'] : qs >= -14 ? ['בינונית', 'b'] : qs >= -28 ? ['נמוכה', 'c'] : ['נמוכה מאוד', 'd'], q.join('') + (W('fruit') ? `<p>${esc(W('fruit').t)}. ${W('fruit').x}</p>${pts(W('fruit'))}` : '')));
+  if (q.length) cards.push(card('nutri', 'איכות תזונתית', `ב-100 ${u}`, s.v == null || alc ? null : qs >= -4 ? ['גבוהה', 'a'] : qs >= -14 ? ['בינונית', 'b'] : qs >= -28 ? ['נמוכה', 'c'] : ['נמוכה מאוד', 'd'], q.join('') + (W('fruit') ? `<p>${esc(W('fruit').t)}. ${W('fruit').x}</p>${pts(W('fruit'))}` : '')));
   if (s.why.length && s.v < 100) cards.unshift(card('rank', 'מה השפיע על הציון', 'מההשפעה החזקה לחלשה', null, `<ol class="why">${s.why.map(w => `<li><div><b>${esc(w.t)}</b><b dir="ltr" class="${w.d < 0 ? 'neg' : 'pos'}">${w.d > 0 ? '+' : '−'}${Math.abs(w.d)}</b></div><u class="${w.d < 0 ? 'neg' : 'pos'}" style="width:${Math.max(3, Math.min(100, Math.abs(w.d) / .65))}%"></u><p>${w.x}</p></li>`).join('')}</ol><p class="mut">מתחילים מ-100 נקודות. <a href="#how">איך מחושב הציון?</a></p>`));
   const pic1 = shot?.code === p.code ? shot.src : '';
   main.innerHTML = `${pic1 ? `<div class="shot"><img src="${pic1}" alt="התמונה שסרקתם"><button id="shotX" aria-label="סגירה">${X}</button></div>` : ''}<div class="${pic1 ? 'sheet' : ''}">
   <section class="res"><div class="who">${img(p) ? `<img src="${esc(img(p))}" alt="">` : ADDPIC}<div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p>${S.pics[p.code] || p.img ? '' : `<p>${p.like ? `<span class="wk">אריזה דומה: <a href="#p/${esc(p.like.c)}">${esc(p.like.t)}</a><br></span>` : p.wiki ? `<span class="wk">תמונה להמחשה: <a href="https://he.wikipedia.org/wiki/${encodeURIComponent(p.wiki.t.replace(/ /g, '_'))}" target="_blank" rel="noopener noreferrer">ויקיפדיה</a><br></span>` : ''}<a href="${google([p.name, p.brand].filter(Boolean).join(' '), 1)}" target="_blank" rel="noopener noreferrer">לראות בגוגל</a></p>`}${pack ? `<p>באריזה שלכם: ${pack.grams} גרם, ${pack.price.toFixed(2)} ₪</p>` : ''}</div>${ring(s.v)}</div>
     <div class="vr"><b class="num tag ${b.k}" data-v="${s.v ?? ''}">${s.v == null ? 'עוד אין ציון' : b.t}</b>${s.v == null ? '' : '<a href="#how">איך מחושב הציון ←</a>'}</div>
-    ${s.v == null ? `<p>במאגר חסרים: ${s.miss.join(', ')}.</p><a class="btn main" href="#m/${esc(p.code)}">השלמת הנתונים</a>` : s.lack?.length ? `<p class="part">ציון חלקי: לא ידועים ${s.lack.join(' ו')}, אז הציון האמיתי יכול להיות נמוך יותר.</p>` : ''}
+    ${s.v == null ? `<p>במאגר חסרים: ${s.miss.join(', ')}.</p><a class="btn main" href="#m/${esc(p.code)}">השלמת הנתונים</a>` : s.lack?.length ? `<p class="part">ציון חלקי: חסר מידע על ${s.lack.join(' ו')}, אז הציון האמיתי יכול להיות נמוך יותר.</p>` : ''}
     ${red.length ? `<div class="reds">${red.map(r => `<b>${r}<br>בכמות גבוהה</b>`).join('')}</div>` : ''}</section>
   ${yes.length || tr.length ? `<section class="warn"><h2>שימו לב</h2>${yes.length ? `<p>לפי המאגר, במוצר: ${yes.map(a => a[0]).join(', ')}</p>` : ''}${tr.length ? `<p>עלול להכיל: ${tr.map(a => a[0]).join(', ')}</p>` : ''}</section>` : ''}
   ${unk.length ? `<section class="soft"><p>לא ידוע לגבי: ${unk.map(a => a[0]).join(', ')}. חובה לבדוק על האריזה.</p></section>` : ''}
   <div class="cards">${cards.join('')}</div>
-  <section><h2>חלופות טובות יותר</h2><p class="mut">מוצרים דומים, עם ציון גבוה יותר</p><div id="alt">${s.v == null ? '<p>אחרי שיהיה ציון אפשר יהיה להשוות למוצרים דומים.</p>' : `<div class="tiles">${'<i class="tile wait"></i>'.repeat(3)}</div>`}</div>${sw ? `<p style="margin-top:12px"><b>אפשר גם להכין או לבחור:</b></p><ul class="swap">${sw.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</section>
+  <section><h2>חלופות טובות יותר</h2><p class="mut">מוצרים דומים, עם ציון גבוה יותר</p><div id="alt">${s.v == null ? '<p>אחרי שיהיה ציון אפשר יהיה להשוות למוצרים דומים.</p>' : `<div class="tiles">${'<i class="tile wait"></i>'.repeat(3)}</div>`}</div>${sw ? `${alc ? '' : '<p style="margin-top:12px"><b>אפשר גם להכין או לבחור:</b></p>'}<ul class="swap">${sw.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</section>
   ${n.kcal != null || n.sugar != null ? `<section ><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="${pack ? 1 : 5}" value="${start}"><div class="acts" style="margin-bottom:14px"><button type="button" id="by100">ל-100 ${u}, כמו בתווית</button>${start !== 100 ? `<button type="button" id="byStart">${start} ${u}</button>` : ''}</div><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><p id="per" style="font-weight:500"></p><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
-  <section><dl>${[['מותג', esc(p.brand)], ['כמות', esc(p.qty)], ['ברקוד', inner(p.code) ? '' : esc(p.code)], ['מקור', p.src === 'off' || p.src === 'shelf' ? `<a href="${API}/product/${esc(p.code)}">Open Food Facts</a>, מאגר פתוח` : p.src === 'moh' ? `מאגר התזונה של משרד הבריאות: ${esc(p.moh)}` : 'מילאתם מהתווית, שמור בטלפון'], ['נבדק אצלכם', p.at ? fmt(p.at) : '']].filter(x => x[1]).map(([a, c]) => `<dt>${a}</dt><dd>${c}</dd>`).join('')}</dl></section>
+  <section><dl>${[['מותג', esc(p.brand)], ['כמות', esc(p.qty)], ['ברקוד', inner(p.code) ? '' : esc(p.code)], ['מקור', p.src === 'off' || p.src === 'shelf' ? `<a href="${API}/product/${esc(p.code)}">Open Food Facts</a>, מאגר פתוח` : p.src === 'pack' ? 'מהתווית שעל האריזה' : p.src === 'moh' ? `מאגר התזונה של משרד הבריאות: ${esc(p.moh)}` : 'מילאתם מהתווית, שמור בטלפון'], ['נבדק אצלכם', p.at ? fmt(p.at) : '']].filter(x => x[1]).map(([a, c]) => `<dt>${a}</dt><dd>${c}</dd>`).join('')}</dl></section>
   <div class="foot"><a class="btn" href="#e/${esc(p.code)}">מצאתם טעות? תיקון</a><button class="main" id="re">סריקה נוספת</button>${inner(p.code) ? '' : `<a href="https://scouthealthapp.com/p/${esc(p.code)}" target="_blank" rel="noopener noreferrer">בדיקה גם ב-Scout</a>`}<p class="mut">מידע כללי, לא ייעוץ רפואי. במאגרים יכולות להיות טעויות, ובאלרגיה קובע רק מה שכתוב על האריזה.</p></div></div>`;
   $('#menu').innerHTML = `<details><summary class="rnd" aria-label="עוד">${DOTS}</summary><div><button id="fav">${fav ? 'הסרה מהמועדפים' : 'למועדפים'}</button><button id="share">שיתוף</button><label for="myPic">${S.pics[p.code] || p.img ? 'החלפת התמונה' : 'הוספת תמונה שלי'}</label><a href="#c/${esc(p.code)}">השוואה למוצר אחר</a><a href="#e/${esc(p.code)}">תיקון נתונים</a>${S.mine.includes(p.code) ? '<button id="del">מחיקת מה שהוספתי</button>' : ''}</div></details>`;
   if ($('#del')) $('#del').onclick = e => {
@@ -370,6 +374,7 @@ function show(p, my) {
   const alt = h => { if (my === run && $('#alt')) $('#alt').innerHTML = h; };
   (async () => {
     let r = [];
+    if (alc) return alt('<p>הכי טוב להחליף למשקה בלי אלכוהול:</p>');
     r = await alternatives(p, s.v).catch(() => []);
     if (r.length < 3) { const m = await betterFoods(p, s.v).catch(() => []), D = await shelfDB().catch(() => null); for (const x of m) { const q = D && Shelf.like(D, x.q.name); if (q) x.q.like = { src: q.img, t: q.name, c: q.code }; } r = r.concat(m); }
     alt(r.length ? `${row(r.slice(0, 8))}` : '<p>לא מצאתי מוצר דומה עם ציון גבוה יותר.</p>');
@@ -378,7 +383,7 @@ function show(p, my) {
 async function betterFoods(p, sc) {
   const c = [...CATS, ['spread', '', /^(חמאת (בוטנים|שקדים|קשיו)|טחינה גולמית|ממרח (שוקולד|אגוז|תמרים|בוטנים|חרוב|שקדים))/, 'en:sweet-spreads'], ['candy', '', /^(שוקולד|חלבה)/, 'en:chocolates']].find(c => c[2].test(p.moh || p.name) || p.cats.includes(c[3])), g = x => x.split(',')[0].trim(), k = p.moh && g(p.moh);
   if (!c && !k) return [];
-  return (await foods()).filter(f => f[0] !== p.moh && (c ? c[2].test(f[0]) : g(f[0]) === k)).map(f => fromFood(f, foodCode(f[0]))).map(q => ({ q, v: L.score(q).v, note: 'משרד הבריאות' })).filter(x => x.v >= sc + 5).sort((a, b) => b.v - a.v).slice(0, 6);
+  return (await foods()).filter(f => f[0] !== p.moh && (c ? c[2].test(f[0]) : g(f[0]) === k)).map(f => fromFood(f, foodCode(f[0]))).map(q => ({ q, v: L.score(q).v, note: 'משרד הבריאות' })).filter(x => x.v >= sc + 5 && !L.alcohol(x.q)).sort((a, b) => b.v - a.v).slice(0, 6);
 }
 
 // ---- גילוי: קטגוריות וממצאים ----
@@ -433,10 +438,10 @@ async function findings(at) {
 }
 function how() {
   main.innerHTML = `<section><h1>איך מחושב הציון?</h1><p>כל מוצר מתחיל מ-100 נקודות. מורידים על מה שכדאי להגביל, ומוסיפים על מה שטוב. הכול ל-100 גרם או 100 מ״ל, כדי שההשוואה תהיה הוגנת. אם רמת העיבוד לא ידועה, הציון לא עובר 90.</p></section>
-  <section class="soft"><h2>מה מוריד</h2>${[['סוכר', 35, 'מ-3 גרם, עד המקסימום ב-30 גרם. בשתייה עד 65, כבר ב-11 גרם.'], ['נתרן', 25, 'מ-100 מ״ג, עד המקסימום ב-700 מ״ג.'], ['שומן רווי', 25, 'מ-1 גרם, עד המקסימום ב-10 גרם. בשתייה עד 15.'], ['קלוריות', 15, 'מ-120, עד המקסימום ב-520. בשתייה עד 10. במזון לא מעובד מורידים רק חצי.'], ['רמת עיבוד', 15, 'מעובד מאוד 15, מעובד 5.'], ['תוספי מזון', 15, 'לכל תוסף: חשש נמוך 2, בינוני 5, גבוה 8.'], ['תחליפי סוכר', 12, 'אם יש במוצר ממתיקים.'], ['סוכר בראש הרשימה', 8, 'רכיב ראשון 8, שני 4, שלישי 2.']].map(([a, m, t]) => `<div class="hw"><b>${a}</b><b>עד ${m}</b><u class="neg" style="width:${m / .35}%"></u><p>${t}</p></div>`).join('')}</section>
+  <section class="soft"><h2>מה מוריד</h2>${[['אלכוהול', 93, 'בירה בערך 62, יין בערך 69, וודקה 93.'], ['סוכר', 35, 'מ-3 גרם, עד המקסימום ב-30 גרם. בשתייה עד 65, כבר ב-11 גרם.'], ['נתרן', 25, 'מ-100 מ״ג, עד המקסימום ב-700 מ״ג.'], ['שומן רווי', 25, 'מ-1 גרם, עד המקסימום ב-10 גרם. בשתייה עד 15.'], ['קלוריות', 15, 'מ-120, עד המקסימום ב-520. בשתייה עד 10. במזון לא מעובד מורידים רק חצי.'], ['רמת עיבוד', 15, 'מעובד מאוד 15, מעובד 5.'], ['תוספי מזון', 15, 'לכל תוסף: חשש נמוך 2, בינוני 5, גבוה 8.'], ['תחליפי סוכר', 12, 'אם יש במוצר ממתיקים.'], ['סוכר בראש הרשימה', 8, 'רכיב ראשון 8, שני 4, שלישי 2.']].map(([a, m, t]) => `<div class="hw"><b>${a}</b><b>עד ${m}</b><u class="neg" style="width:${Math.min(100, m / .35)}%"></u><p>${t}</p></div>`).join('')}</section>
   <section><h2>מה מוסיף</h2>${[['סיבים תזונתיים', 10, 'מ-1 גרם, עד המקסימום ב-8 גרם.'], ['חלבון', 8, 'מ-2 גרם, עד המקסימום ב-15 גרם. לא בשתייה.'], ['פירות, ירקות וקטניות', 8, 'מ-40% מהמוצר.']].map(([a, m, t]) => `<div class="hw"><b>${a}</b><b>עד ${m}</b><u class="pos" style="width:${m / .35}%"></u><p>${t}</p></div>`).join('')}<p class="mut">במוצר עם סימון אדום כל התוספות יחד מוגבלות ל-6 נקודות, כדי שחלבון לא יסתיר הרבה סוכר.</p></section>
   <section class="soft"><h2>מה הציון אומר</h2>${[[75, 'מצוין', '75 עד 100'], [55, 'טוב', '55 עד 74'], [35, 'חלש', '35 עד 54'], [1, 'רק לפעמים', '1 עד 34']].map(([v, t, r]) => `<div class="ln"><span class="sc ${L.band(v).k}">${v}</span><span><b>${t}</b><small>${r}</small></span></div>`).join('')}</section>
-  <section><h2>חשוב לדעת</h2><p>זו שיטה שבנינו לאפליקציה הזו. היא נשענת על ספי הסימון האדום של משרד הבריאות, על שיטת NOVA לרמות עיבוד ועל פרסומים של הרשות האירופית לבטיחות מזון וארגון הבריאות העולמי, אבל אף אחד מהם לא אישר אותה. אפליקציות אחרות מחשבות אחרת.</p><p>הציון לא מתחשב בקפאין, באלכוהול, בכמות שאוכלים או במצב בריאותי. הוא לא ייעוץ רפואי.</p></section>`;
+  <section><h2>חשוב לדעת</h2><p>זו שיטה שבנינו לאפליקציה הזו. היא נשענת על ספי הסימון האדום של משרד הבריאות, על שיטת NOVA לרמות עיבוד ועל פרסומים של הרשות האירופית לבטיחות מזון וארגון הבריאות העולמי, אבל אף אחד מהם לא אישר אותה. אפליקציות אחרות מחשבות אחרת.</p><p>הציון לא מתחשב בקפאין, בכמות שאוכלים או במצב בריאותי. הוא לא ייעוץ רפואי.</p></section>`;
 }
 function me() {
   const f = known(S.fav), m = known(S.mine), h = known(S.hist), v = h.map(p => L.score(p).v).filter(x => x != null), avg = v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length) : null;
@@ -491,20 +496,30 @@ async function readIngredients(file, say) {
 }
 
 function edit(code) {
-  const p = S.items[code] ? { ...S.items[code] } : { code, name: names[code] || '', brand: '', img: '', qty: '', cats: [], n: {}, nova: null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null, serv: null, drink: false };
+  const p = S.items[code] ? { ...S.items[code] } : own(code) || { code, name: names[code] || '', brand: '', img: '', qty: '', cats: [], n: {}, nova: null, add: [], ing: [], ingText: '', al: [], tr: [], vegan: null, serv: null, drink: false };
   const got = scanned?.code === code ? scanned.v : null; scanned = null;
-  if (got) { const { na, bad, ...g } = got; p.n = { ...p.n, ...g, ...(na == null ? {} : { salt: na / 400 }) }; }
+  if (got) { const { na, bad, abv, ...g } = got; if (abv >= 1.2) { p.alco = p.drink = true; p.abv = abv; } p.n = { ...p.n, ...g, ...(na == null ? {} : { salt: na / 400 }) }; }
   const n = p.n, r = v => v == null ? '' : +(+v).toFixed(2);
   const F = [['kcal', 'קלוריות', r(n.kcal)], ['sugar', 'סוכרים (גרם)', r(n.sugar)], ['sat', 'שומן רווי (גרם)', r(n.sat)], ['na', 'נתרן (מ״ג)', n.salt == null ? '' : Math.round(n.salt * 400)], ['fiber', 'סיבים (גרם), לא חובה', r(n.fiber)], ['protein', 'חלבון (גרם), לא חובה', r(n.protein)]];
   main.innerHTML = `<section><h1>מהתווית</h1>${got ? '<p><b>קראתי את התווית. בדקו כל מספר מול האריזה</b>, כי הקריאה יכולה לטעות. שדה ריק צריך להשלים.</p>' + (got.bad ? '<p class="note">לא הצלחתי לאמת את המספרים מול הקלוריות. ייתכן שאחד מהם נקרא לא נכון.</p>' : '') : ''}<p>המספרים מהעמודה של 100 גרם או 100 מ״ל. באבקה להכנה, כמו פודינג, עדיף להעתיק מהעמודה של 100 גרם <b>מוכן</b>.</p><form id="ed"><label class="f">שם המוצר<input id="e_name" required value="${esc(p.name)}"></label>
-  <label class="f">סוג<select id="e_drink"><option value="">אוכל</option><option value="1" ${p.drink ? 'selected' : ''}>שתייה</option></select></label>
+  <label class="f">סוג<select id="e_drink"><option value="">אוכל</option><option value="1" ${p.drink && !L.alcohol(p) ? 'selected' : ''}>שתייה</option><option value="2" ${L.alcohol(p) ? 'selected' : ''}>משקה אלכוהולי</option></select></label>
+  <p id="e_hint" class="mut"></p><label class="f" id="abvL">אחוז אלכוהול<input id="e_abv" type="number" inputmode="decimal" min="0" max="96" step="any" value="${p.abv ?? ''}"></label>
   <div class="two">${F.map(([k, t, v], i) => `<label class="f">${t}<input id="e_${k}" type="number" inputmode="decimal" min="0" max="${k === 'na' ? 40000 : k === 'kcal' ? 900 : 100}" step="any" ${i < 4 ? 'required' : ''} value="${v}"></label>`).join('')}</div>
   <label class="f">רכיבים, מופרדים בפסיקים<textarea id="e_ing" rows="5">${esc(p.ingText)}</textarea></label><label class="btn wide">צילום רשימת הרכיבים<input id="ingPic" type="file" accept="image/*" capture="environment"></label><p id="ingMsg" role="status" style="margin-top:8px"></p><button class="main">חישוב ציון</button></form></section>`;
   // טיוטה: מה שהוקלד נשמר גם אם יצאו באמצע
-  const ids = ['name', 'drink', ...F.map(f => f[0]), 'ing'], dr = S.draft[code];
-  if (dr && !got) { ids.forEach(k => { if (dr[k] != null) $('#e_' + k).value = dr[k]; }); toast('המשכנו מאיפה שהפסקתם'); }
+  const ids = ['name', 'drink', 'abv', ...F.map(f => f[0]), 'ing'], dr = S.draft[code];
+  if (dr && !got) { ids.forEach(k => { if (dr[k]) $('#e_' + k).value = dr[k]; }); toast('המשכנו מאיפה שהפסקתם'); }
   const keepDraft = () => { delete S.draft[code]; S.draft = { ...Object.fromEntries(Object.entries(S.draft).slice(-9)), [code]: Object.fromEntries(ids.map(k => [k, $('#e_' + k).value])) }; save(); };
-  $('#ed').oninput = keepDraft; if (got) keepDraft();
+  // על משקה אלכוהולי כתובות לרוב רק קלוריות, אז השאר לא חובה. השם מספיק כדי לזהות בירה או יין
+  const kind = () => {
+    const t = $('#e_drink').value, a = t === '2';
+    $('#abvL').hidden = !a; $('#e_abv').required = a && !$('#e_kcal').value; $('#e_kcal').required = !a || !$('#e_abv').value;
+    ['sugar', 'sat', 'na'].forEach(k => { $('#e_' + k).required = !a; });
+    $('#e_hint').textContent = a ? 'על אלכוהול לא חייבים לכתוב סוכר, שומן ונתרן. לא כתוב? משאירים ריק.' : t === '1' ? 'בירה, יין או משקה חריף? בוחרים למעלה ״משקה אלכוהולי״, ואז מספיק למלא קלוריות.' : ''; $('#e_hint').hidden = !t;
+  };
+  let chose = !!S.items[code]; $('#e_drink').onchange = () => { chose = true; };
+  const guess = () => { if (!chose && $('#e_drink').value !== '2' && L.alcohol({ name: $('#e_name').value })) $('#e_drink').value = '2'; kind(); };
+  $('#ed').oninput = e => { if (e.target.id === 'e_drink') chose = true; guess(); keepDraft(); }; guess(); if (got) keepDraft();
   $('#ingPic').onchange = async e => {
     const f = e.target.files[0], my = run; e.target.value = ''; if (!f) return;
     const say = t => { if (my === run) $('#ingMsg').textContent = t; };
@@ -514,8 +529,8 @@ function edit(code) {
   $('#ed').onsubmit = e => {
     e.preventDefault();
     const v = k => L.num($('#e_' + k).value), t = $('#e_ing').value.trim(), same = t === p.ingText;
-    remember({ ...p, src: 'me', name: $('#e_name').value.trim(), drink: !!$('#e_drink').value, water: false, ingText: t,
-      n: { ...n, kcal: v('kcal'), sugar: v('sugar'), sat: v('sat'), salt: v('na') / 400, fiber: v('fiber'), protein: v('protein') },
+    remember({ ...p, src: 'me', name: $('#e_name').value.trim(), drink: !!$('#e_drink').value, alco: $('#e_drink').value === '2', abv: $('#e_drink').value === '2' ? v('abv') : null, water: false, ingText: t,
+      n: { ...n, kcal: v('kcal'), sugar: v('sugar'), sat: v('sat'), salt: v('na') == null ? null : v('na') / 400, fiber: v('fiber'), protein: v('protein') },
       ...(same ? {} : { ing: L.splitIngredients(t), add: L.enums(t), nova: null, vegan: null }) }, true);
     delete S.draft[code]; save();
     location.replace('#p/' + code);

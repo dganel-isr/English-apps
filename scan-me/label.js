@@ -53,6 +53,9 @@
       const v = (line.match(/\d+(?:\s?[.,]\s?\d+)?/g) || []).map(x => +x.replace(/\s/g, '').replace(',', '.')).filter(x => x <= MAX[k]);
       if (v.length) out[k] = v.length === 1 ? v[0] : (drink ? Math.min : Math.max)(...v.slice(0, 2));
     }
+    // אחוז אלכוהול: "4.9% כוהל בנפח", "13% alc", "אלכוהול 40%"
+    const T = String(text).replace(/[\u200e\u200f\u202a-\u202e]/g, ''), a = T.match(/(\d{1,2}(?:[.,]\d{1,2})?) ?% ?(?:כוהל|כהל|אלכוהול|alc|vol)/i) || T.match(/(?:כוהל|אלכוהול|alc)[^\d\n]{0,12}(\d{1,2}(?:[.,]\d{1,2})?) ?%/i);
+    if (a && +a[1].replace(',', '.') >= .5 && +a[1].replace(',', '.') <= 80) out.abv = +a[1].replace(',', '.');
     return out;
   }
   // מספרים שלא ייתכנו יחד נמחקים, וכשהקלוריות לא מתאימות לרכיבים מזהירים
@@ -64,7 +67,7 @@
     if (o.kcal == null || parts.some(x => x == null)) o.bad = true;
     else { const e = o.fat * 9 + o.carb * 4 + o.protein * 4; o.bad = Math.abs(e - o.kcal) > Math.max(15, o.kcal * .2); }
     delete o.fat; delete o.carb;
-    if (!o.bad) delete o.bad;
+    if (!o.bad || o.abv >= 1.2) delete o.bad;
     return o;
   }
   const api = { check, clean, parse, keyOf };

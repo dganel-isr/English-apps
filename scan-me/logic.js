@@ -72,7 +72,7 @@
         salt: g('salt') ?? (g('sodium') == null ? null : g('sodium') * 2.5), fiber: g('fiber'), protein: g('proteins'),
         fruit: g('fruits-vegetables-legumes-estimate-from-ingredients') ?? g('fruits-vegetables-nuts-estimate-from-ingredients')
       },
-      nova: num(p.nova_group),
+      nova: num(p.nova_group), abv: g('alcohol'),
       add: [...new Set((p.additives_tags || []).map(a => (a.match(/e(\d{3,4})/i) || [])[1]).filter(Boolean))],
       ing: list.length ? list : splitIngredients(text), ingText: text,
       al: p.allergens_tags || [], tr: p.traces_tags || [],
@@ -92,6 +92,19 @@
   const NEED = { kcal: 'קלוריות', sugar: 'סוכר', sat: 'שומן רווי', salt: 'נתרן' };
   const SUGARS = /סוכר(?!לוז)|סירופ|דבש|סילאן|גלוקוז|פרוקטוז|דקסטרוז|מלטוז|מולסה|(^|[^a-z])(sugar|syrup|honey|glucose|fructose|dextrose|molasses|sucre)/i;
   const FACTORY = /מתחלב|חומרי? טעם|מחזק טעם|עמילן (מעובד|מותמר)|מלטודקסטרין|סירופ (גלוקוז|תירס|פרוקטוז)|שומן צמחי (מוקשה|מוקצף)|מוקשה|חלבון[^,]*(מבודד|תרכיז)|ממתיק|צבעי? מאכל|emulsifier|flavouring|modified-starch|maltodextrin|glucose-(fructose-)?syrup|invert-sugar|hydrogenated|protein-isolate|sweetener|(^|:)colour/i;
+  // משקה אלכוהולי: לפי מה שסומן בטופס, לפי המאגר, ואם אין אז לפי השם. מחזיר {abv} או null
+  const ALC = /^(בירה|בירות|יין|יינות|וודקה|ויסקי|וויסקי|ליקר|ערק|קוניאק|ברנדי|שמפניה|קאווה|פרוסקו|טקילה|רום|למברוסקו|סאקה|גולדסטאר|הייניקן|קרלסברג|טובורג|באדוויזר|ויינשטפן|קברנה|מרלו|שרדונה|שיראז|סוביניון|גוורצטרמינר|beer|lager|wine|vodka|whisky|whiskey|liqueur|brandy|cognac|champagne|prosecco|tequila|gin|goldstar|heineken|carlsberg|merlot|chardonnay|cabernet)$/i;
+  const NOALC = /(ללא|בלי|נטול[הת]?|לא|0%|0\.0%?) ?אלכוהול|non.?alcohol|alcohol.?free|0[.,]0|מאלט|בירה שחורה|שמרי|חומץ|vinegar|לבישול|רוטב|סוכרי|נקניק|כוס|גביע|פותחן|בצק|לחם|root beer|ginger beer/i;
+  // אחוז רגיל לפי הסוג, כשהוא לא ידוע
+  const USUAL = [[/ליקר|liqueur/i, 20], [/וודקה|ויסקי|ערק|קוניאק|ברנדי|טקילה|(^|\s)רום(\s|$)|vodka|whisk|brandy|cognac|tequila/i, 40], [/בירה|גולדסטאר|הייניקן|קרלסברג|טובורג|באדוויזר|beer|lager|goldstar|heineken|carlsberg/i, 5], [/יין|קברנה|מרלו|שרדונה|סוביניון|wine|merlot|chardonnay|cabernet/i, 12.5]];
+  function alcohol(p) {
+    if (p.alco === false) return null;
+    const c = p.cats || [], nm = String(p.name || ''), flav = /(בטעם|שוקולד)/.test(nm) && !/(^|\s)ליקר(\s|$)/.test(nm), off = flav || c.some(x => /non-alcoholic|alcohol-free/.test(x)) || p.abv != null && p.abv < 1.2 && p.alco !== true || NOALC.test(nm);
+    if (p.alco !== true && (off || !(p.abv >= 1.2 || c.some(x => /^en:(alcoholic-beverages|beers|wines|liqueurs|hard-liquors|spirits)$/.test(x)) || nm.split(/[^א-תa-zA-Z]+/).filter(Boolean).slice(0, 3).some(w => ALC.test(w))))) return null;
+    const u = p.abv == null && USUAL.find(x => x[0].test(nm));
+    return { abv: p.abv ?? (u ? u[1] : null), est: !!u };
+  }
+
   const ingKey = i => `${i.id || ''} ${i.t || ''}`;
   // רמת עיבוד 1-4 (NOVA): מהמאגר, ואם אין אז אומדן לפי הרכיבים
   function processing(p) {
@@ -110,13 +123,19 @@
 
   // הציון: מתחילים מ-100. כל שורה: מה, כמה נקודות, ולמה
   function score(p) {
-    const n = p.n, miss = Object.keys(NEED).filter(k => n[k] == null).map(k => NEED[k]);
+    const al = alcohol(p), n = { ...p.n };
+    // על משקה אלכוהולי החוק לא מחייב לכתוב סוכר, שומן ונתרן. בלי קלוריות: אומדן לפי האלכוהול (7 קלוריות לגרם)
+    const hid = al ? ['sugar', 'sat', 'salt'].filter(k => n[k] == null) : [];
+    if (al) { hid.forEach(k => { n[k] = 0; }); if (n.kcal == null && al.abv != null) n.kcal = al.abv * 5.5; }
+    const miss = Object.keys(NEED).filter(k => n[k] == null).map(k => NEED[k]);
     if (p.water && !(n.sugar > 0) && !p.add.length) return { v: 100, raw: 100, why: [{ k: 'water', t: 'מים', d: 0, x: 'מים הם המשקה הטוב ביותר שיש.' }], miss: [], lack: [] };
     if (miss.length) return { v: null, why: [], miss, lack: [] };
     const why = [], lack = [], add = (k, t, d, x) => { d = Math.round(d); if (d) why.push({ k, t, d, x }); };
     const part = (v, from, to, max) => clamp((v - from) / (to - from), 0, 1) * max;
     const fx = v => +(+v).toFixed(1), u = p.drink ? '100 מ״ל' : '100 גרם', L = p.drink ? { sugar: 5, sat: 3, na: 300 } : { sugar: 10, sat: 4, na: 400 };
     const na = n.salt * 400, red = redLabels(p), pr = processing(p);
+    if (al) add('alc', al.abv == null ? 'משקה אלכוהולי' : `אלכוהול: ${al.est ? 'בערך ' : ''}${fx(al.abv)}%`, -(al.abv == null ? 63 : 58 + part(al.abv, 0, 40, 35)), 'ארגון הבריאות העולמי קובע שאין כמות אלכוהול שבטוחה לגמרי לבריאות. לכן כל משקה אלכוהולי מתחיל בהורדה גדולה, וככל שהוא חזק יותר יורד יותר.');
+    if (hid.includes('sugar')) lack.push('כמות הסוכר');
     const over = (v, l, unit) => v > l ? ` זה מעל הסף לסימון אדום (${l} ${unit}).` : '';
     add('sugar', `סוכר: ${fx(n.sugar)} גרם`, -(p.drink ? part(n.sugar, 0, 11, 65) : part(n.sugar, 3, 30, 35)), `ב-${u} יש כ-${+(n.sugar / 4).toFixed(1)} כפיות סוכר.${over(n.sugar, L.sugar, 'גרם')} הנתון כולל גם סוכר טבעי, כמו בחלב ובפירות.`);
     add('salt', `נתרן: ${Math.round(na)} מ״ג`, -part(na, 100, 700, 25), `נתרן הוא המלח שבמוצר. ב-${u} יש כ-${Math.round(na / 20)}% מהכמות היומית המומלצת למבוגר.${over(na, L.na, 'מ״ג')}`);
@@ -153,6 +172,6 @@
     if (p.tr.includes(key)) return 'trace';
     return 'unknown'; // היעדר סימון במאגר אינו הוכחה שהמוצר בטוח
   }
-  const api = { processing, riskOf, ingKey, SUGARS, weighed, num, checksumOk, toCode, splitIngredients, enums, fromOFF, redLabels, score, band, alertState };
+  const api = { alcohol, processing, riskOf, ingKey, SUGARS, weighed, num, checksumOk, toCode, splitIngredients, enums, fromOFF, redLabels, score, band, alertState };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);
