@@ -78,3 +78,4 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:12px 
 #shoot{width:78px;height:78px;padding:0;border-radius:50%;background:#fff;border:5px solid #161816;box-shadow:0 0 0 4px #fff}#newLab{background:none;color:#fff;text-decoration:underline;margin-top:8px;font-size:15px}
 #toast{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));inset-inline:16px;margin:auto;max-width:420px;background:#1b1f1a;color:#fff;border-radius:18px;padding:14px;text-align:center;z-index:10;opacity:0;pointer-events:none;transition:opacity .2s}#toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.item .ph{display:none}.tile .ph .ico{width:32px;height:32px}

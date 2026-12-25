@@ -1,7 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 12;
+const VERSION = 13;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -36,7 +36,7 @@ async function alternatives(p, sc) {
   const cats = p.cats.filter(c => c.startsWith('en:')).slice(-2).reverse(), found = new Map();
   const tries = [...cats.map(c => [c, true]), ...cats.slice(0, 1).map(c => [c, false])];
   for (const [c, il] of tries) {
-    const j = await getJSON(`${API}/api/v2/search?categories_tags=${encodeURIComponent(c)}${il ? '&countries_tags=en:israel' : ''}&sort_by=nutriscore_score&page_size=50&fields=${FIELDS}`);
+    let j; try { j = await getJSON(`${API}/api/v2/search?categories_tags=${encodeURIComponent(c)}${il ? '&countries_tags=en:israel' : ''}&sort_by=nutriscore_score&page_size=50&fields=${FIELDS}`); } catch { break; } // החיפוש שלהם נחסם לפעמים; שומרים מה שכבר נמצא
     for (const x of j.products || []) {
       const q = L.fromOFF(String(x.code), x), v = L.score(q).v;
       if (!q.name || v == null || v < sc + 5 || q.code === p.code || q.drink !== p.drink) continue;
@@ -308,7 +308,7 @@ function show(p, my) {
   })();
 }
 async function betterFoods(p, sc) {
-  const c = CATS.find(c => c[2].test(p.moh || p.name) || p.cats.includes(c[3])), g = x => x.split(',')[0].trim(), k = p.moh && g(p.moh);
+  const c = [...CATS, ['spread', '', /^(חמאת (בוטנים|שקדים|קשיו)|טחינה גולמית|ממרח (שוקולד|אגוז|תמרים|בוטנים|חרוב|שקדים))/, 'en:sweet-spreads'], ['candy', '', /^(שוקולד|חלבה)/, 'en:chocolates']].find(c => c[2].test(p.moh || p.name) || p.cats.includes(c[3])), g = x => x.split(',')[0].trim(), k = p.moh && g(p.moh);
   if (!c && !k) return [];
   return (await foods()).filter(f => f[0] !== p.moh && (c ? c[2].test(f[0]) : g(f[0]) === k)).map(f => fromFood(f, foodCode(f[0]))).map(q => ({ q, v: L.score(q).v, note: 'משרד הבריאות' })).filter(x => x.v >= sc + 5).sort((a, b) => b.v - a.v).slice(0, 6);
 }
@@ -649,6 +649,8 @@ function route() {
 $('#scan').onclick = () => openCam();
 let deep = 0; addEventListener('hashchange', () => deep++);
 $('#back').onclick = () => { if (deep) { deep -= 2; history.back(); } else location.hash = ''; };
+// תמונה שלא נטענה: מציגים ריבוע נקי במקום סימן שבור
+document.addEventListener('error', e => { const m = e.target; if (m.tagName === 'IMG' && main.contains(m)) { const i = document.createElement('i'); i.className = 'ph'; i.innerHTML = ico('ing'); m.replaceWith(i); } }, true);
 document.addEventListener('click', e => { const d = $('#menu details[open]'); if (d && !d.contains(e.target)) d.open = false; });
 addEventListener('hashchange', route); route();
 if ('serviceWorker' in navigator) {

@@ -98,6 +98,8 @@
     if (p.nova) return { v: p.nova, est: !!p.novaEst };
     if (!p.ing.length) return { v: null };
     const f = p.ing.filter(i => FACTORY.test(ingKey(i)));
+    // חטיפים תפוחים, ממתקים ומשקאות קלים הם מוצרים תעשייתיים גם כשרשימת הרכיבים קצרה
+    if ((p.cats || []).some(c => /puffed|extruded|peanut-snack|candies|sodas|energy-drinks/.test(c))) return { v: 4, est: true };
     if (f.length || p.add.some(a => +a >= 420 && +a < 500 || +a >= 620 && +a < 640 || +a >= 950 && +a < 970 || +a < 200)) return { v: 4, est: true, signs: f.map(i => i.t) };
     if (p.ing.length === 1 && !p.add.length) return { v: 1, est: true };
     return { v: 3, est: true };
