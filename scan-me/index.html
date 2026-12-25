@@ -5,25 +5,25 @@
 <title>סרוק אותי</title>
 <meta name="description" content="סורקים ברקוד של מוצר מזון ומקבלים ציון בריאות, רכיבים וחלופות בריאות יותר.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffd21f">
+<meta name="theme-color" content="#eef1ea">
 <meta name="apple-mobile-web-app-title" content="סרוק אותי">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
-<header><a href="#" id="logo">סרוק אותי</a><nav><a href="#settings">התראות</a></nav></header>
+<header><button id="back" class="rnd" aria-label="חזרה" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d='M9 5l7 7-7 7'/></svg></button><a href="#" id="logo"><img src="icon-192.png" alt="">סרוק אותי</a><b id="ttl"></b><div id="menu"></div><a href="#search" id="find" class="rnd" aria-label="חיפוש"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx='11' cy='11' r='6.500'/><path d='M16 16l4.500 4.500'/></svg></a></header>
 <main id="main"></main>
-<nav id="tabs" aria-label="ניווט"><a href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>בית</a><a href="#findings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V11M12 21V4M19 21v-7M3 21h18"/></svg>ממצאים</a><a href="#me"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>אני</a><button id="scan"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8v8M12 8v8M16 8v8"/></svg>סריקה</button></nav>
+<nav id="tabs" aria-label="ניווט"><div><a href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>בית</a><a href="#findings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V11M12 21V4M19 21v-7M3 21h18"/></svg>ממצאים</a><a href="#me"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>אני</a></div><button id="scan" aria-label="סריקה"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8v8M12 8v8M16 8v8"/></svg></button></nav>
 <div id="cam" hidden role="dialog" aria-label="סריקה">
   <video id="video" playsinline muted></video>
-  <div class="frame"></div>
-  <p id="camMsg">כוונו את הברקוד לתוך המסגרת</p>
-  <div class="seg" id="modes" role="group"><button id="mBar" aria-pressed="true">ברקוד</button><button id="mPic" aria-pressed="false">צילום מוצר</button></div>
-  <div class="camBtns"><button id="shoot" class="main" hidden>צילום עכשיו</button><button id="torch" hidden>פנס</button><button id="zoom" hidden>זום 2×</button><button id="lens" hidden>עדשה אחרת</button><label class="btn">מהגלריה<input id="photo" type="file" accept="image/*"></label><button id="camClose">סגירה</button></div>
+  <div class="frame"><i></i><i></i><i></i><i></i></div>
+  <div class="camTop"><button id="camClose" class="rnd" aria-label="סגירה"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d='M6 6l12 12M18 6L6 18'/></svg></button><div class="seg" id="modes" role="group"><button id="mBar" aria-pressed="true">ברקוד</button><button id="mPic" aria-pressed="false">צילום מוצר</button></div><button id="torch" class="rnd" aria-label="פנס"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d='M8 3h8v4l-2 3v11h-4V10L8 7zM8 6h8M12 13v2'/></svg></button></div>
+  <p id="camMsg" role="status"></p>
+  <div class="camLow"><div class="camBtns"><label class="gal"><span class="rnd"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 16l5-5 5 5 3-3 5 4M15 9h.01'/></svg></span>מהגלריה<input id="photo" type="file" accept="image/*"></label><button id="shoot" aria-label="צילום"></button><span class="opts"><button id="zoom" class="rnd" aria-label="זום" hidden>2×</button><button id="lens" class="rnd" aria-label="עדשה אחרת" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d='M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5'/></svg></button></span></div><button id="newLab">אין ברקוד? הוספה מצילום התווית</button></div>
 </div>
 <div id="toast" role="status"></div>
-<script src="logic.js?v=11"></script><script src="label.js?v=11"></script><script src="data.js?v=11"></script><script src="explain.js?v=11"></script><script src="app.js?v=11"></script>
+<script src="logic.js?v=12"></script><script src="label.js?v=12"></script><script src="data.js?v=12"></script><script src="explain.js?v=12"></script><script src="app.js?v=12"></script>
 </body>
 </html>
