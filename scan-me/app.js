@@ -1,7 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 16;
+const VERSION = 17;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -64,7 +64,30 @@ async function alternatives(p, sc) {
 // ---- תצוגה ----
 const title = p => p.name || 'מוצר בלי שם';
 // תמונה שצולמה בטלפון קודמת לתמונה מהמאגר
-const img = p => S.pics[p.code] || p.img;
+const img = p => S.pics[p.code] || p.img || p.wiki?.src || '';
+// אין תמונה: מחפשים ערך מתאים בוויקיפדיה לפי מילים מהשם. רק ערכים שמתארים אוכל, ורק בקשה אחת למוצר
+const FOODISH = /חטיף|משקה|מזון|מאכל|חלב|גבינ|יוגורט|בשר|נקניק|דג|פרי|ירק|ממתק|שוקולד|לחם|מאפה|עוגי|עוגה|קינוח|גלידה|רוטב|ממרח|תבלין|קטני|אגוז|פסטה|אטריות|דגנים|מרק|סלט|מיץ|קפה|תה|שמן|צמח|זרע/, NOTFOOD = /חברה|חברת|תאגיד|רשת|מפעל|מתקן|כלי |מבנה|פירושונים|יישוב|עיר|סרט|סדרת|להקה|זמר|שחקן|אדם|תרכוב|מחלה/, DULL = /^(חטיף|משקה|מוצר|דגני|בטעם|קל|ללא|לא|עם|טבעי|מוכן|שומן|מלח|סוכר|אורגני|פרוס|אריזה|מארז|יחידות)$/;
+function wikiWords(name) {
+  const w = String(name).replace(/["'׳״]/g, '').replace(/\d[\d.,%*/x-]*\s*(גרם|גר|ג|מל|ליטר|קג)?(?![א-ת])/g, ' ').split(/[^א-תa-zA-Z]+/).filter(x => x.length > 1), o = [];
+  for (const k of [3, 2, 1]) for (let i = 0; i + k <= w.length && i < 5; i++) { const t = w.slice(i, i + k).join(' '); if (!(k === 1 && DULL.test(t)) && !o.includes(t)) o.push(t); }
+  return o;
+}
+async function wikiPic(name) {
+  const c = wikiWords(name); if (!c.length) return null;
+  const q = (await getJSON('https://he.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=pageimages%7Cdescription&piprop=thumbnail&pilimit=50&pithumbsize=330&titles=' + encodeURIComponent(c.join('|')))).query || {};
+  const to = Object.fromEntries((q.redirects || []).map(x => [x.from, x.to])), pg = Object.fromEntries((q.pages || []).map(x => [x.title, x]));
+  const ok = c.map(t => pg[to[t] || t]).filter(x => x?.thumbnail && FOODISH.test(x.description || '') && !NOTFOOD.test(x.description));
+  const b = ok.find(x => !/צמח/.test(x.description)) || ok[0];
+  return b ? { src: b.thumbnail.source, t: b.title } : null;
+}
+async function findPic(p) {
+  if (img(p) || !p.name || p.wikiFor === p.name) return;
+  const job = wikiPic(p.name).then(async w => {
+    if (w) await new Promise((ok, no) => { const m = new Image(); m.onload = ok; m.onerror = no; m.src = w.src; });
+    p.wiki = w; p.wikiFor = p.name; if (S.items[p.code] === p) save(); }).catch(() => {});
+  await Promise.race([job, new Promise(k => setTimeout(k, 3000))]);
+}
+const google = (q, pics) => 'https://www.google.com/search?' + (pics ? 'udm=2&' : '') + 'q=' + encodeURIComponent(q);
 const pic = p => img(p) ? `<img src="${esc(img(p))}" alt="" loading="lazy">` : '<i class="ph"></i>';
 const chip = v => `<span class="sc ${L.band(v).k}">${v ?? '?'}</span>`;
 const item = (p, note) => `<li><a class="item" href="#p/${esc(p.code)}">${img(p) ? pic(p) : ''}<span><b>${esc(title(p))}</b><small>${esc([p.brand, note].filter(Boolean).join(' · '))}</small></span>${chip(L.score(p).v)}</a></li>`;
@@ -116,6 +139,13 @@ async function product(code) {
   }
   if (!p) return missing(code);
   if (nm) p.name = nm;
+  const was = S.items[code];
+  if (was && was !== p && was.wikiFor === p.name) { p.wiki = was.wiki; p.wikiFor = was.wikiFor; }
+  if (!img(p) && p.wikiFor !== p.name) {
+    main.innerHTML = `<section><h1>${esc(title(p))}</h1><p>בודק איך המוצר נראה…</p></section>`;
+    if (p.wikiFor) p.wiki = null;
+    await findPic(p); if (my !== run) return;
+  }
   remember(p); show(p, my);
 }
 // שמות מוצרים בישראל לפי ברקוד, מקובצי שקיפות המחירים
@@ -135,7 +165,7 @@ function missing(code, offline) {
   const p = S.items[code], name = p?.name || names[code] || '';
   const PHOTO = `<section class="soft"><h2>מצלמים את התווית</h2><p>מצלמים ישר ומקרוב את הטבלה ״סימון תזונתי״, והמספרים יתמלאו לבד.</p><label class="btn main wide">צילום התווית<input id="lab" type="file" accept="image/*" capture="environment"></label><p id="labMsg" role="status"></p></section>`;
   const FIND = `<section><h2>${name ? 'זה אחד מאלה?' : 'מחפשים לפי שם'}</h2>${name ? '<p>בוחרים את המוצר הזהה או הדומה ביותר.</p>' : ''}<input id="q" autocomplete="off" placeholder="למשל: במבה, קוטג׳ 5%" aria-label="שם המוצר"><ul class="list" id="res"></ul><p style="margin-top:14px"><a class="btn wide" id="fuder" href="https://www.fuder.co.il/foods/" target="_blank" rel="noopener noreferrer">חיפוש הערכים באתר Fuder</a></p><small>נפתח באתר שלהם. את המספרים מעתיקים ב״מילוי מהתווית״.</small></section>`;
-  main.innerHTML = `<section><h1>${esc(name) || (offline ? 'אין חיבור למאגר' : 'מוצר חדש בשבילי')}</h1><p>${offline ? 'אין כרגע חיבור למאגר הרכיבים. אפשר לנסות שוב, או לקבל ציון גם בלעדיו:' : name ? 'זיהיתי את המוצר, אבל הערכים התזונתיים שלו לא במאגר. אפשר לקבל ציון באחת מהדרכים האלה:' : 'עדיין אפשר לקבל ציון, באחת מהדרכים האלה:'}</p>${offline ? '<button id="again">ניסיון נוסף</button>' : ''}</section>
+  main.innerHTML = `<section><h1>${esc(name) || (offline ? 'אין חיבור למאגר' : 'מוצר חדש בשבילי')}</h1><p>${offline ? 'אין כרגע חיבור למאגר הרכיבים. אפשר לנסות שוב, או לקבל ציון גם בלעדיו:' : name ? 'זיהיתי את המוצר, אבל הערכים התזונתיים שלו לא במאגר. אפשר לקבל ציון באחת מהדרכים האלה:' : 'עדיין אפשר לקבל ציון, באחת מהדרכים האלה:'}</p>${offline ? '<button id="again">ניסיון נוסף</button>' : ''}${inner(code) ? '' : `<p><a class="btn wide" href="${google([name, code].filter(Boolean).join(' '))}" target="_blank" rel="noopener noreferrer">בדיקת המוצר בגוגל</a></p><small>רואים שם מה זה, חוזרים לכאן וכותבים את השם או מצלמים את התווית. האפליקציה תזכור.</small>`}</section>
   ${name ? FIND : PHOTO}${name ? PHOTO : FIND}
   <section><h2>או ממלאים ביד</h2><div class="acts"><a class="btn" href="#e/${esc(code)}">מילוי מהתווית</a><button id="re">סריקה אחרת</button></div>${inner(code) ? '' : `<p class="mut" style="margin-top:12px">ברקוד ${esc(code)}</p>`}</section>`;
   $('#re').onclick = () => openCam();
@@ -282,7 +312,7 @@ function show(p, my) {
   if (s.why.length && s.v < 100) cards.unshift(card('rank', 'מה השפיע על הציון', 'מההשפעה החזקה לחלשה', null, `<ol class="why">${s.why.map(w => `<li><div><b>${esc(w.t)}</b><b dir="ltr" class="${w.d < 0 ? 'neg' : 'pos'}">${w.d > 0 ? '+' : '−'}${Math.abs(w.d)}</b></div><u class="${w.d < 0 ? 'neg' : 'pos'}" style="width:${Math.max(3, Math.min(100, Math.abs(w.d) / .65))}%"></u><p>${w.x}</p></li>`).join('')}</ol><p class="mut">מתחילים מ-100 נקודות. <a href="#how">איך מחושב הציון?</a></p>`));
   const pic1 = shot?.code === p.code ? shot.src : '';
   main.innerHTML = `${pic1 ? `<div class="shot"><img src="${pic1}" alt="התמונה שסרקתם"><button id="shotX" aria-label="סגירה">${X}</button></div>` : ''}<div class="${pic1 ? 'sheet' : ''}">
-  <section class="res"><div class="who">${img(p) ? `<img src="${esc(img(p))}" alt="">` : ADDPIC}<div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p>${pack ? `<p>באריזה שלכם: ${pack.grams} גרם, ${pack.price.toFixed(2)} ₪</p>` : ''}</div>${ring(s.v)}</div>
+  <section class="res"><div class="who">${img(p) ? `<img src="${esc(img(p))}" alt="">` : ADDPIC}<div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p>${S.pics[p.code] || p.img ? '' : `<p>${p.wiki ? `<span class="wk">תמונה להמחשה: <a href="https://he.wikipedia.org/wiki/${encodeURIComponent(p.wiki.t.replace(/ /g, '_'))}" target="_blank" rel="noopener noreferrer">ויקיפדיה</a><br></span>` : ''}<a href="${google([p.name, p.brand].filter(Boolean).join(' '), 1)}" target="_blank" rel="noopener noreferrer">לראות בגוגל</a></p>`}${pack ? `<p>באריזה שלכם: ${pack.grams} גרם, ${pack.price.toFixed(2)} ₪</p>` : ''}</div>${ring(s.v)}</div>
     <div class="vr"><b class="num tag ${b.k}" data-v="${s.v ?? ''}">${s.v == null ? 'עוד אין ציון' : b.t}</b>${s.v == null ? '' : '<a href="#how">איך מחושב הציון ←</a>'}</div>
     ${s.v == null ? `<p>במאגר חסרים: ${s.miss.join(', ')}.</p><a class="btn main" href="#m/${esc(p.code)}">השלמת הנתונים</a>` : s.lack?.length ? `<p class="part">ציון חלקי: לא ידועים ${s.lack.join(' ו')}, אז הציון האמיתי יכול להיות נמוך יותר.</p>` : ''}
     ${red.length ? `<div class="reds">${red.map(r => `<b>${r}<br>בכמות גבוהה</b>`).join('')}</div>` : ''}</section>
@@ -293,7 +323,7 @@ function show(p, my) {
   ${n.kcal != null || n.sugar != null ? `<section ><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="${pack ? 1 : 5}" value="${start}"><div class="acts" style="margin-bottom:14px"><button type="button" id="by100">ל-100 ${u}, כמו בתווית</button>${start !== 100 ? `<button type="button" id="byStart">${start} ${u}</button>` : ''}</div><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><p id="per" style="font-weight:500"></p><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
   <section><dl>${[['מותג', esc(p.brand)], ['כמות', esc(p.qty)], ['ברקוד', inner(p.code) ? '' : esc(p.code)], ['מקור', p.src === 'off' ? `<a href="${API}/product/${esc(p.code)}">Open Food Facts</a>, מאגר פתוח` : p.src === 'moh' ? `מאגר התזונה של משרד הבריאות: ${esc(p.moh)}` : 'מילאתם מהתווית, שמור בטלפון'], ['נבדק אצלכם', p.at ? fmt(p.at) : '']].filter(x => x[1]).map(([a, c]) => `<dt>${a}</dt><dd>${c}</dd>`).join('')}</dl></section>
   <div class="foot"><a class="btn" href="#e/${esc(p.code)}">מצאתם טעות? תיקון</a><button class="main" id="re">סריקה נוספת</button>${inner(p.code) ? '' : `<a href="https://scouthealthapp.com/p/${esc(p.code)}" target="_blank" rel="noopener noreferrer">בדיקה גם ב-Scout</a>`}<p class="mut">מידע כללי, לא ייעוץ רפואי. במאגרים יכולות להיות טעויות, ובאלרגיה קובע רק מה שכתוב על האריזה.</p></div></div>`;
-  $('#menu').innerHTML = `<details><summary class="rnd" aria-label="עוד">${DOTS}</summary><div><button id="fav">${fav ? 'הסרה מהמועדפים' : 'למועדפים'}</button><button id="share">שיתוף</button><label for="myPic">${img(p) ? 'החלפת התמונה' : 'הוספת תמונה'}</label><a href="#c/${esc(p.code)}">השוואה למוצר אחר</a><a href="#e/${esc(p.code)}">תיקון נתונים</a>${S.mine.includes(p.code) ? '<button id="del">מחיקת מה שהוספתי</button>' : ''}</div></details>`;
+  $('#menu').innerHTML = `<details><summary class="rnd" aria-label="עוד">${DOTS}</summary><div><button id="fav">${fav ? 'הסרה מהמועדפים' : 'למועדפים'}</button><button id="share">שיתוף</button><label for="myPic">${S.pics[p.code] || p.img ? 'החלפת התמונה' : 'הוספת תמונה שלי'}</label><a href="#c/${esc(p.code)}">השוואה למוצר אחר</a><a href="#e/${esc(p.code)}">תיקון נתונים</a>${S.mine.includes(p.code) ? '<button id="del">מחיקת מה שהוספתי</button>' : ''}</div></details>`;
   if ($('#del')) $('#del').onclick = e => {
     if (!e.target.dataset.s) { e.target.dataset.s = 1; return e.target.textContent = 'ללחוץ שוב כדי למחוק'; }
     S.mine = S.mine.filter(c => c !== p.code); S.fav = S.fav.filter(c => c !== p.code); S.hist = S.hist.filter(c => c !== p.code); forget(p.code); save(); location.hash = 'me';
@@ -687,7 +717,7 @@ $('#scan').onclick = () => openCam();
 let deep = 0; addEventListener('hashchange', () => deep++);
 $('#back').onclick = () => { if (deep) { deep -= 2; history.back(); } else location.hash = ''; };
 // תמונה שלא נטענה: מציגים ריבוע נקי במקום סימן שבור
-document.addEventListener('error', e => { const m = e.target; if (m.tagName === 'IMG' && main.contains(m)) { const i = document.createElement('i'); i.className = 'ph'; i.innerHTML = ico('ing'); if (m.closest('.who')) m.outerHTML = ADDPIC; else m.replaceWith(i); } }, true);
+document.addEventListener('error', e => { const m = e.target; if (m.tagName === 'IMG' && main.contains(m)) { const i = document.createElement('i'); i.className = 'ph'; i.innerHTML = ico('ing'); if (m.closest('.who')) { $('.wk')?.remove(); m.outerHTML = ADDPIC; } else m.replaceWith(i); } }, true);
 document.addEventListener('click', e => { const d = $('#menu details[open]'); if (d && !d.contains(e.target)) d.open = false; });
 addEventListener('hashchange', route); route();
 if ('serviceWorker' in navigator) {

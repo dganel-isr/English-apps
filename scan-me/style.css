@@ -80,3 +80,4 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:12px 
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .item .ph{display:none}.tile .ph .ico{width:32px;height:32px}
 #myPic{position:fixed!important;bottom:0;pointer-events:none}label.ph{cursor:pointer;gap:4px;justify-items:center;text-align:center;font-size:12px;line-height:1.2;font-weight:500;color:var(--gt)!important}
+.who a{color:var(--gt)}.who>img{object-fit:contain}
