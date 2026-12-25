@@ -10,18 +10,20 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
-<header><a href="#" id="logo">סרוק אותי</a><nav><a href="#history">המוצרים שלי</a><a href="#settings">התראות</a></nav></header>
+<header><a href="#" id="logo">סרוק אותי</a><nav><a href="#settings">התראות</a></nav></header>
 <main id="main"></main>
+<nav id="tabs" aria-label="ניווט"><a href="#"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>בית</a><a href="#findings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V11M12 21V4M19 21v-7M3 21h18"/></svg>ממצאים</a><a href="#me"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>אני</a><button id="scan"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8v8M12 8v8M16 8v8"/></svg>סריקה</button></nav>
 <div id="cam" hidden role="dialog" aria-label="סריקה">
   <video id="video" playsinline muted></video>
   <div class="frame"></div>
   <p id="camMsg">כוונו את הברקוד לתוך המסגרת</p>
-  <div class="camBtns"><button id="torch" hidden>פנס</button><button id="zoom" hidden>זום 2×</button><button id="lens" hidden>עדשה אחרת</button><label class="btn">צילום<input id="photo" type="file" accept="image/*"></label><button id="camClose">סגירה</button></div>
+  <div class="seg" id="modes" role="group"><button id="mBar" aria-pressed="true">ברקוד</button><button id="mPic" aria-pressed="false">צילום מוצר</button></div>
+  <div class="camBtns"><button id="shoot" class="main" hidden>צילום עכשיו</button><button id="torch" hidden>פנס</button><button id="zoom" hidden>זום 2×</button><button id="lens" hidden>עדשה אחרת</button><label class="btn">מהגלריה<input id="photo" type="file" accept="image/*"></label><button id="camClose">סגירה</button></div>
 </div>
 <div id="toast" role="status"></div>
-<script src="logic.js?v=10"></script><script src="label.js?v=10"></script><script src="data.js?v=10"></script><script src="app.js?v=10"></script>
+<script src="logic.js?v=11"></script><script src="label.js?v=11"></script><script src="data.js?v=11"></script><script src="explain.js?v=11"></script><script src="app.js?v=11"></script>
 </body>
 </html>

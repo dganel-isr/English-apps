@@ -35,8 +35,8 @@
   }
 
   const DRINK = ['en:beverages', 'en:waters', 'en:sodas', 'en:fruit-juices', 'en:energy-drinks'];
-  const SWEET = ['950', '951', '952', '954', '955', '960', '961', '962', '969'];
-  const enums = t => [...new Set([...String(t || '').matchAll(/(?:^|[^a-z0-9])E[\s-]?(\d{3,4})(?!\d)/gi)].map(m => m[1]))];
+  const ENAMES = [[/לציטין/, 322], [/חומצת לימון/, 330], [/גואר/, 412], [/קסנטן|קסנטאן/, 415], [/פקטין/, 440], [/קרגינן|קאראגינן/, 407], [/סוכרלוז/, 955], [/אספרט/, 951], [/א[סצ]סולפאם/, 950], [/סטיב|סטביו/, 960], [/מונוסודיום|גלוטמט/, 621], [/בנזואט/, 211], [/סורבט/, 202], [/ניטריט/, 250], [/גליצרידים/, 471], [/סודה לשתי/, 500], [/צבע[^,]*קרמל/, 150], [/קרמין/, 120]];
+  const enums = t => [...new Set([...[...String(t || '').matchAll(/(?:^|[^a-z0-9])E[\s-]?(\d{3,4})(?!\d)/gi)].map(m => m[1]), ...ENAMES.filter(([r]) => r.test(String(t || ''))).map(x => String(x[1]))])];
 
   function splitIngredients(t) {
     const out = []; let depth = 0, cur = '';
@@ -90,36 +90,59 @@
   }
 
   const NEED = { kcal: 'קלוריות', sugar: 'סוכר', sat: 'שומן רווי', salt: 'נתרן' };
+  const SUGARS = /סוכר(?!לוז)|סירופ|דבש|סילאן|גלוקוז|פרוקטוז|דקסטרוז|מלטוז|מולסה|(^|[^a-z])(sugar|syrup|honey|glucose|fructose|dextrose|molasses|sucre)/i;
+  const FACTORY = /מתחלב|חומרי? טעם|מחזק טעם|עמילן (מעובד|מותמר)|מלטודקסטרין|סירופ (גלוקוז|תירס|פרוקטוז)|שומן צמחי (מוקשה|מוקצף)|מוקשה|חלבון[^,]*(מבודד|תרכיז)|ממתיק|צבעי? מאכל|emulsifier|flavouring|modified-starch|maltodextrin|glucose-(fructose-)?syrup|invert-sugar|hydrogenated|protein-isolate|sweetener|(^|:)colour/i;
+  const ingKey = i => `${i.id || ''} ${i.t || ''}`;
+  // רמת עיבוד 1-4 (NOVA): מהמאגר, ואם אין אז אומדן לפי הרכיבים
+  function processing(p) {
+    if (p.nova) return { v: p.nova, est: !!p.novaEst };
+    if (!p.ing.length) return { v: null };
+    const f = p.ing.filter(i => FACTORY.test(ingKey(i)));
+    if (f.length || p.add.some(a => +a >= 420 && +a < 500 || +a >= 620 && +a < 640 || +a >= 950 && +a < 970 || +a < 200)) return { v: 4, est: true, signs: f.map(i => i.t) };
+    if (p.ing.length === 1 && !p.add.length) return { v: 1, est: true };
+    return { v: 3, est: true };
+  }
+  // דרגת החשש שלנו לתוספים: 0 ללא, 1 נמוך, 2 בינוני, 3 גבוה. null = לא סווג
+  const RISK = { 0: '100 101 160 162 163 170 270 290 296 300 301 302 306 307 308 309 322 325 326 327 330 331 332 333 334 335 336 406 410 412 414 415 422 440 460 500 501 503 504 508 509 551', 1: '120 133 141 150 200 202 211 212 234 260 261 262 263 392 401 407 420 421 464 471 472 476 481 482 621 627 631 635 953 960 965 966 967 968 1400 1404 1412 1414 1420 1422 1442 1450', 2: '102 104 110 122 124 129 131 132 151 155 213 220 221 222 223 224 226 227 228 319 320 321 338 339 340 341 433 450 451 452 466 950 951 952 954 955', 3: '171 249 250 251 252' };
+  const riskOf = e => { for (const k in RISK) if (RISK[k].split(' ').includes(String(e))) return +k; return null; };
+
+  // הציון: מתחילים מ-100. כל שורה: מה, כמה נקודות, ולמה
   function score(p) {
     const n = p.n, miss = Object.keys(NEED).filter(k => n[k] == null).map(k => NEED[k]);
-    if (p.water && !(n.sugar > 0) && !p.add.length) return { v: 100, why: [{ t: 'מים, הכי טוב שיש', d: 0 }], miss: [] };
-    if (miss.length) return { v: null, why: [], miss };
-    const why = [], add = (t, d) => { d = Math.round(d); if (d) why.push({ t, d }); };
+    if (p.water && !(n.sugar > 0) && !p.add.length) return { v: 100, raw: 100, why: [{ k: 'water', t: 'מים', d: 0, x: 'מים הם המשקה הטוב ביותר שיש.' }], miss: [], lack: [] };
+    if (miss.length) return { v: null, why: [], miss, lack: [] };
+    const why = [], lack = [], add = (k, t, d, x) => { d = Math.round(d); if (d) why.push({ k, t, d, x }); };
     const part = (v, from, to, max) => clamp((v - from) / (to - from), 0, 1) * max;
-    const fx = v => +(+v).toFixed(1);
-    const u = p.drink ? '100 מ״ל' : '100 גרם';
-    if (p.drink) {
-      add(`סוכר: ${fx(n.sugar)} גרם ל-${u}`, -part(n.sugar, 0, 11, 65));
-      add(`קלוריות: ${Math.round(n.kcal)} ל-${u}`, -part(n.kcal, 10, 80, 10));
-      add(`שומן רווי: ${fx(n.sat)} גרם`, -part(n.sat, 0.5, 4, 15));
-    } else {
-      add(`סוכר: ${fx(n.sugar)} גרם ל-${u}`, -part(n.sugar, 3, 40, 32));
-      add(`קלוריות: ${Math.round(n.kcal)} ל-${u}`, -part(n.kcal, 120, 520, 15));
-      add(`שומן רווי: ${fx(n.sat)} גרם`, -part(n.sat, 1, 10, 25));
-    }
-    add(`נתרן: ${Math.round(n.salt * 400)} מ״ג`, -part(n.salt, 0.2, 1.6, 22));
-    if (p.nova === 4) add('מזון אולטרה-מעובד', -10);
-    add(`תוספי מזון: ${p.add.length}`, -Math.min(10, p.add.length * 2));
-    if (p.add.some(a => SWEET.includes(a))) add('ממתיקים מלאכותיים או תחליפי סוכר', -12);
-    if (n.fiber != null) add(`סיבים תזונתיים: ${fx(n.fiber)} גרם`, part(n.fiber, 1, 8, 10));
-    if (n.protein != null && !p.drink) add(`חלבון: ${fx(n.protein)} גרם`, part(n.protein, 2, 15, 8));
-    if (n.fruit != null) add(`פירות, ירקות וקטניות: כ-${Math.round(n.fruit)}%`, part(n.fruit, 40, 90, 8));
+    const fx = v => +(+v).toFixed(1), u = p.drink ? '100 מ״ל' : '100 גרם', L = p.drink ? { sugar: 5, sat: 3, na: 300 } : { sugar: 10, sat: 4, na: 400 };
+    const na = n.salt * 400, red = redLabels(p), pr = processing(p);
+    const over = (v, l, unit) => v > l ? ` זה מעל הסף לסימון אדום (${l} ${unit}).` : '';
+    add('sugar', `סוכר: ${fx(n.sugar)} גרם`, -(p.drink ? part(n.sugar, 0, 11, 65) : part(n.sugar, 3, 30, 35)), `ב-${u} יש כ-${+(n.sugar / 4).toFixed(1)} כפיות סוכר.${over(n.sugar, L.sugar, 'גרם')} הנתון כולל גם סוכר טבעי, כמו בחלב ובפירות.`);
+    add('salt', `נתרן: ${Math.round(na)} מ״ג`, -part(na, 100, 700, 25), `נתרן הוא המלח שבמוצר. ב-${u} יש כ-${Math.round(na / 20)}% מהכמות היומית המומלצת למבוגר.${over(na, L.na, 'מ״ג')}`);
+    add('sat', `שומן רווי: ${fx(n.sat)} גרם`, -(p.drink ? part(n.sat, 0.5, 4, 15) : part(n.sat, 1, 10, 25)), `הרבה שומן רווי קשור לעלייה בכולסטרול ה״רע״.${over(n.sat, L.sat, 'גרם')}`);
+    add('kcal', `קלוריות: ${Math.round(n.kcal)}`, -(p.drink ? part(n.kcal, 10, 80, 10) : part(n.kcal, 120, 520, 15) * (pr.v === 1 ? .5 : 1)), `כמות האנרגיה ב-${u}. מוצר עתיר קלוריות קל לאכול ממנו יותר מדי.${pr.v === 1 && !p.drink ? ' הורדנו רק חצי, כי זה מזון לא מעובד.' : ''}`);
+    if (pr.v === 4) add('nova', 'מוצר מעובד מאוד', -15, 'יוצר בתעשייה עם רכיבים שאין במטבח ביתי. במחקרים, תזונה עם הרבה מוצרים כאלה קשורה לבריאות פחות טובה.');
+    else if (pr.v === 3) add('nova', 'מוצר מעובד', -5, 'מזון שהוסיפו לו מלח, סוכר או שמן, כמו לחם, גבינה או שימורים.');
+    else if (pr.v == null) lack.push('רמת העיבוד');
+    const r = p.add.map(riskOf), bad = r.reduce((a, x) => a + [0, 2, 5, 8][x ?? 0], 0);
+    if (bad) add('add', `תוספי מזון: ${p.add.length}`, -Math.min(15, bad), 'לפי דרגת החשש של כל תוסף: נמוך 2 נקודות, בינוני 5, גבוה 8. תוסף ללא חשש לא מוריד.');
+    if (p.sweet || p.add.some(a => +a >= 950 && +a < 970)) add('sweet', 'תחליפי סוכר', -12, 'ארגון הבריאות העולמי ממליץ לא להסתמך על ממתיקים ללא סוכר כדי לשלוט במשקל.');
+    const at = p.ing.findIndex(i => SUGARS.test(ingKey(i)));
+    if (at >= 0 && at < 3) add('order', `סוכר הוא הרכיב ה${['ראשון', 'שני', 'שלישי'][at]} ברשימה`, -[8, 4, 2][at], at ? 'הרכיבים נכתבים מהכמות הגדולה לקטנה, אז יש ממנו הרבה.' : 'יש במוצר יותר סוכר מכל רכיב אחר.');
+    if (!p.ing.length) lack.push('רשימת הרכיבים והתוספים');
+    let room = red.length ? 6 : 26;
+    const plus = (k, t, d, x) => { d = Math.min(room, Math.round(d)); room -= Math.max(0, d); add(k, t, d, x); };
+    const cap = red.length ? ' כשיש סימון אדום, כל הבונוסים יחד מוגבלים ל-6 נקודות.' : '';
+    if (n.fiber != null) plus('fiber', `סיבים תזונתיים: ${fx(n.fiber)} גרם`, part(n.fiber, 1, 8, 10), 'סיבים משביעים ועוזרים לעיכול.' + cap);
+    if (n.protein != null && !p.drink) plus('protein', `חלבון: ${fx(n.protein)} גרם`, part(n.protein, 2, 15, 8), 'חלבון משביע ונחוץ לשרירים.' + cap);
+    if (n.fruit != null) plus('fruit', `פירות, ירקות וקטניות: כ-${Math.round(n.fruit)}%`, part(n.fruit, 40, 90, 8), 'חלק גדול מהמוצר הוא מהצומח.' + cap);
+    const raw = 100 + why.reduce((a, w) => a + w.d, 0);
+    if (pr.v == null && raw > 90) add('cap', 'רמת העיבוד לא ידועה', 90 - raw, 'כשאין רשימת רכיבים, הציון לא עובר 90.');
     const v = clamp(100 + why.reduce((a, w) => a + w.d, 0), 1, 100);
     why.sort((a, b) => a.d - b.d);
-    return { v, why, miss: [] };
+    return { v, raw, why, miss: [], lack };
   }
-  const band = v => v == null ? { k: 'x', t: 'אין מספיק נתונים' } : v >= 75 ? { k: 'a', t: 'בחירה מצוינת' } :
-    v >= 55 ? { k: 'b', t: 'בסדר גמור' } : v >= 35 ? { k: 'c', t: 'עדיף במידה' } : { k: 'd', t: 'רק לפעמים' };
+  const band = v => v == null ? { k: 'x', t: 'אין מספיק נתונים' } : v >= 75 ? { k: 'a', t: 'מצוין' } :
+    v >= 55 ? { k: 'b', t: 'טוב' } : v >= 35 ? { k: 'c', t: 'חלש' } : { k: 'd', t: 'רק לפעמים' };
 
   // מה מצאנו מול ההתראות שהמשתמש בחר: yes / trace / unknown / no
   function alertState(p, key) {
@@ -128,6 +151,6 @@
     if (p.tr.includes(key)) return 'trace';
     return 'unknown'; // היעדר סימון במאגר אינו הוכחה שהמוצר בטוח
   }
-  const api = { weighed, num, checksumOk, toCode, splitIngredients, enums, fromOFF, redLabels, score, band, alertState };
+  const api = { processing, riskOf, ingKey, SUGARS, weighed, num, checksumOk, toCode, splitIngredients, enums, fromOFF, redLabels, score, band, alertState };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);
