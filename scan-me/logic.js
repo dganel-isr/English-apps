@@ -128,7 +128,7 @@
     const r = p.add.map(riskOf), bad = r.reduce((a, x) => a + [0, 2, 5, 8][x ?? 0], 0);
     if (bad) add('add', `תוספי מזון: ${p.add.length}`, -Math.min(15, bad), 'לפי דרגת החשש של כל תוסף: נמוך 2 נקודות, בינוני 5, גבוה 8. תוסף ללא חשש לא מוריד.');
     if (p.sweet || p.add.some(a => +a >= 950 && +a < 970)) add('sweet', 'תחליפי סוכר', -12, 'ארגון הבריאות העולמי ממליץ לא להסתמך על ממתיקים ללא סוכר כדי לשלוט במשקל.');
-    const at = p.ing.findIndex(i => SUGARS.test(ingKey(i)));
+    const at = p.ing.length ? p.ing.findIndex(i => SUGARS.test(ingKey(i))) : p.so ?? -1;
     if (at >= 0 && at < 3) add('order', `סוכר הוא הרכיב ה${['ראשון', 'שני', 'שלישי'][at]} ברשימה`, -[8, 4, 2][at], at ? 'הרכיבים נכתבים מהכמות הגדולה לקטנה, אז יש ממנו הרבה.' : 'יש במוצר יותר סוכר מכל רכיב אחר.');
     if (!p.ing.length) lack.push('רשימת הרכיבים והתוספים');
     let room = red.length ? 6 : 26;
