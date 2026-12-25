@@ -8,7 +8,7 @@ header{position:sticky;top:0;z-index:4;background:inherit;display:grid;grid-temp
 #ttl{text-align:center;font-size:19px;font-weight:700;grid-column:2}#back{grid-column:1}#menu,#find{grid-column:3;grid-row:1;position:relative}#logo{grid-column:1/3}#menu:empty{width:48px}
 .rnd{width:48px;height:48px;min-height:48px;border-radius:50%;border:0;padding:0;display:grid;place-content:center;background:var(--card);color:var(--ink);box-shadow:var(--sh);cursor:pointer;list-style:none;font:700 15px Rubik,Arial}.home .rnd{background:light-dark(#f0f2ee,#1e221d);box-shadow:none}
 summary::-webkit-details-marker{display:none}
-#menu details>div{position:absolute;inset-inline-end:0;top:54px;width:210px;background:var(--card);border-radius:18px;box-shadow:0 8px 34px rgb(0 0 0/.2);padding:6px}#menu details>div>*{display:flex;width:100%;align-items:center;min-height:48px;padding:0 14px;border:0;background:none;color:inherit;text-decoration:none;font:500 16px Rubik,Arial;text-align:start;justify-content:flex-start}
+#menu details>div{position:absolute;inset-inline-end:0;top:54px;width:210px;background:var(--card);border-radius:18px;box-shadow:0 8px 34px rgb(0 0 0/.2);padding:6px}#menu details>div>*{cursor:pointer;display:flex;width:100%;align-items:center;min-height:48px;padding:0 14px;border:0;background:none;color:inherit;text-decoration:none;font:500 16px Rubik,Arial;text-align:start;justify-content:flex-start}
 main{max-width:680px;margin:0 auto;padding:4px 16px 0}
 main section{background:var(--card);border-radius:22px;padding:18px;margin-bottom:12px;box-shadow:var(--sh)}
 .home main section{background:none;box-shadow:none;padding:0;margin-bottom:30px;border-radius:0}
@@ -79,3 +79,4 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{padding:12px 
 #toast{position:fixed;bottom:calc(100px + env(safe-area-inset-bottom));inset-inline:16px;margin:auto;max-width:420px;background:#1b1f1a;color:#fff;border-radius:18px;padding:14px;text-align:center;z-index:10;opacity:0;pointer-events:none;transition:opacity .2s}#toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .item .ph{display:none}.tile .ph .ico{width:32px;height:32px}
+#myPic{position:fixed!important;bottom:0;pointer-events:none}label.ph{cursor:pointer;gap:4px;justify-items:center;text-align:center;font-size:12px;line-height:1.2;font-weight:500;color:var(--gt)!important}

@@ -1,19 +1,19 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 13;
+const VERSION = 14;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
 // ---- שמירה בטלפון בלבד ----
-let S = { items: {}, hist: [], fav: [], alerts: [] };
+let S = { items: {}, hist: [], fav: [], alerts: [], pics: {} };
 try { S = { ...S, ...JSON.parse(localStorage.getItem('scanme') || '{}') }; } catch {}
-const save = () => { try { localStorage.setItem('scanme', JSON.stringify(S)); } catch {} };
+const save = () => { try { localStorage.setItem('scanme', JSON.stringify(S)); return true; } catch { return false; } };
 function remember(p) {
   p.at = Date.now();
   S.items[p.code] = p;
   S.hist = [p.code, ...S.hist.filter(c => c !== p.code)].slice(0, 60);
-  for (const c in S.items) if (!S.hist.includes(c) && !S.fav.includes(c)) delete S.items[c];
+  for (const c in S.items) if (!S.hist.includes(c) && !S.fav.includes(c)) { delete S.items[c]; delete S.pics[c]; }
   save();
 }
 let tt; const toast = m => { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 3500); };
@@ -50,9 +50,11 @@ async function alternatives(p, sc) {
 
 // ---- תצוגה ----
 const title = p => p.name || 'מוצר בלי שם';
-const pic = p => p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '<i class="ph"></i>';
+// תמונה שצולמה בטלפון קודמת לתמונה מהמאגר
+const img = p => S.pics[p.code] || p.img;
+const pic = p => img(p) ? `<img src="${esc(img(p))}" alt="" loading="lazy">` : '<i class="ph"></i>';
 const chip = v => `<span class="sc ${L.band(v).k}">${v ?? '?'}</span>`;
-const item = (p, note) => `<li><a class="item" href="#p/${esc(p.code)}">${p.img ? pic(p) : ''}<span><b>${esc(title(p))}</b><small>${esc([p.brand, note].filter(Boolean).join(' · '))}</small></span>${chip(L.score(p).v)}</a></li>`;
+const item = (p, note) => `<li><a class="item" href="#p/${esc(p.code)}">${img(p) ? pic(p) : ''}<span><b>${esc(title(p))}</b><small>${esc([p.brand, note].filter(Boolean).join(' · '))}</small></span>${chip(L.score(p).v)}</a></li>`;
 const known = a => a.map(c => S.items[c]).filter(Boolean);
 const go = $s => { const e = $($s); if (e) e.onclick = () => openCam(); };
 function home() {
@@ -229,9 +231,10 @@ const ico = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${IC[k
 const tag = ([t, k]) => `<em class="tag ${k}">${t}</em>`;
 const ring = (v, big) => `<span class="ring ${L.band(v).k} ${big ? 'big' : ''}" role="img" aria-label="${v == null ? 'אין ציון' : `ציון ${v} מתוך 100`}"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/>${v == null ? '' : `<circle class="arc" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${v} 100"/>`}</svg><b>${v ?? '?'}</b><small dir="ltr">/100</small></span>`;
 const card = (icon, t, sub, tg, body, open) => `<details class="card" ${open ? 'open' : ''}><summary>${ico(icon)}<span><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${tg ? tag(tg) : ''}</summary><div>${body}</div></details>`;
-const tile = (p, v, note) => `<a class="tile" href="#p/${esc(p.code)}"><i class="sc ${L.band(v).k}">${v ?? '?'}</i>${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : `<i class="ph">${esc(title(p).split(/[ ,]/)[0])}</i>`}<small>${esc(note || p.brand)}</small><b>${esc(title(p))}</b></a>`;
+const tile = (p, v, note) => `<a class="tile" href="#p/${esc(p.code)}"><i class="sc ${L.band(v).k}">${v ?? '?'}</i>${img(p) ? `<img src="${esc(img(p))}" alt="" loading="lazy">` : `<i class="ph">${esc(title(p).split(/[ ,]/)[0])}</i>`}<small>${esc(note || p.brand)}</small><b>${esc(title(p))}</b></a>`;
 const altCache = {};
-let shot = null;
+let shot = null, pend = '';
+const ADDPIC = `<label class="ph" for="myPic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l1.500-3h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg>הוספת תמונה</label>`;
 const X = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>', DOTS = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></svg>';
 const row = a => `<div class="tiles">${a.map(x => { altCache[x.q.code] = x.q; return tile(x.q, x.v, x.note); }).join('')}</div>`;
 const fmt = d => new Date(d).toLocaleDateString('he-IL');
@@ -264,7 +267,7 @@ function show(p, my) {
   if (s.why.length && s.v < 100) cards.unshift(card('rank', 'מה השפיע על הציון', 'מההשפעה החזקה לחלשה', null, `<ol class="why">${s.why.map(w => `<li><div><b>${esc(w.t)}</b><b dir="ltr" class="${w.d < 0 ? 'neg' : 'pos'}">${w.d > 0 ? '+' : '−'}${Math.abs(w.d)}</b></div><u class="${w.d < 0 ? 'neg' : 'pos'}" style="width:${Math.max(3, Math.min(100, Math.abs(w.d) / .65))}%"></u><p>${w.x}</p></li>`).join('')}</ol><p class="mut">מתחילים מ-100 נקודות. <a href="#how">איך מחושב הציון?</a></p>`));
   const pic1 = shot?.code === p.code ? shot.src : '';
   main.innerHTML = `${pic1 ? `<div class="shot"><img src="${pic1}" alt="התמונה שסרקתם"><button id="shotX" aria-label="סגירה">${X}</button></div>` : ''}<div class="${pic1 ? 'sheet' : ''}">
-  <section class="res"><div class="who">${p.img ? `<img src="${esc(p.img)}" alt="">` : `<i class="ph">${ico('ing')}</i>`}<div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p>${pack ? `<p>באריזה שלכם: ${pack.grams} גרם, ${pack.price.toFixed(2)} ₪</p>` : ''}</div>${ring(s.v)}</div>
+  <section class="res"><div class="who">${img(p) ? `<img src="${esc(img(p))}" alt="">` : ADDPIC}<div><h1>${esc(title(p))}</h1><p>${esc([p.brand, p.qty].filter(Boolean).join(' · '))}</p>${pack ? `<p>באריזה שלכם: ${pack.grams} גרם, ${pack.price.toFixed(2)} ₪</p>` : ''}</div>${ring(s.v)}</div>
     <div class="vr"><b class="num tag ${b.k}" data-v="${s.v ?? ''}">${s.v == null ? 'עוד אין ציון' : b.t}</b>${s.v == null ? '' : '<a href="#how">איך מחושב הציון ←</a>'}</div>
     ${s.v == null ? `<p>במאגר חסרים: ${s.miss.join(', ')}.</p><a class="btn main" href="#m/${esc(p.code)}">השלמת הנתונים</a>` : s.lack?.length ? `<p class="part">ציון חלקי: לא ידועים ${s.lack.join(' ו')}, אז הציון האמיתי יכול להיות נמוך יותר.</p>` : ''}
     ${red.length ? `<div class="reds">${red.map(r => `<b>${r}<br>בכמות גבוהה</b>`).join('')}</div>` : ''}</section>
@@ -275,7 +278,13 @@ function show(p, my) {
   ${n.kcal != null || n.sugar != null ? `<section ><h2>כמה אוכלים?</h2><label for="amt"><b id="amtT"></b></label><input type="range" id="amt" min="5" max="${Math.max(500, start)}" step="${pack ? 1 : 5}" value="${start}"><div class="acts" style="margin-bottom:14px"><button type="button" id="by100">ל-100 ${u}, כמו בתווית</button>${start !== 100 ? `<button type="button" id="byStart">${start} ${u}</button>` : ''}</div><div class="fact" id="fact"></div><div class="cubes" id="cubes" aria-hidden="true"></div><p id="per" style="font-weight:500"></p><small>כפית סוכר היא כ-4 גרם. אחוז הנתרן הוא מתוך 2,000 מ״ג ליום למבוגר, לפי ארגון הבריאות העולמי.</small></section>` : ''}
   <section><dl>${[['מותג', esc(p.brand)], ['כמות', esc(p.qty)], ['ברקוד', inner(p.code) ? '' : esc(p.code)], ['מקור', p.src === 'off' ? `<a href="${API}/product/${esc(p.code)}">Open Food Facts</a>, מאגר פתוח` : p.src === 'moh' ? `מאגר התזונה של משרד הבריאות: ${esc(p.moh)}` : 'מולא מהתווית'], ['נבדק אצלכם', p.at ? fmt(p.at) : '']].filter(x => x[1]).map(([a, c]) => `<dt>${a}</dt><dd>${c}</dd>`).join('')}</dl></section>
   <div class="foot"><a class="btn" href="#e/${esc(p.code)}">מצאתם טעות? תיקון</a><button class="main" id="re">סריקה נוספת</button>${inner(p.code) ? '' : `<a href="https://scouthealthapp.com/p/${esc(p.code)}" target="_blank" rel="noopener noreferrer">בדיקה גם ב-Scout</a>`}<p class="mut">מידע כללי, לא ייעוץ רפואי. במאגרים יכולות להיות טעויות, ובאלרגיה קובע רק מה שכתוב על האריזה.</p></div></div>`;
-  $('#menu').innerHTML = `<details><summary class="rnd" aria-label="עוד">${DOTS}</summary><div><button id="fav">${fav ? 'הסרה מהמועדפים' : 'למועדפים'}</button><button id="share">שיתוף</button><a href="#c/${esc(p.code)}">השוואה למוצר אחר</a><a href="#e/${esc(p.code)}">תיקון נתונים</a></div></details>`;
+  $('#menu').innerHTML = `<details><summary class="rnd" aria-label="עוד">${DOTS}</summary><div><button id="fav">${fav ? 'הסרה מהמועדפים' : 'למועדפים'}</button><button id="share">שיתוף</button><label for="myPic">${img(p) ? 'החלפת התמונה' : 'הוספת תמונה'}</label><a href="#c/${esc(p.code)}">השוואה למוצר אחר</a><a href="#e/${esc(p.code)}">תיקון נתונים</a></div></details>`;
+  $('#myPic').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const b = await createImageBitmap(f); S.pics[p.code] = snap(b, b.width, b.height, 320); b.close(); } catch { return toast('לא הצלחתי לפתוח את התמונה. נסו שוב.'); }
+    toast(save() ? 'התמונה נשמרה בטלפון' : 'אין מקום לשמור. נקו את ההיסטוריה ב״אני״.');
+    if (my === run) { const y = scrollY; show(p, my); scrollTo(0, y); }
+  };
   document.body.classList.toggle('shotOn', !!pic1);
   if (pic1) $('#shotX').onclick = () => location.hash = '';
 
@@ -378,7 +387,7 @@ function me() {
   main.innerHTML = `<section><h1>אני</h1>${avg == null ? '<p>עוד לא סרקתם כלום.</p>' : `<div class="verdict">${ring(avg, 1)}<div><h2>הממוצע שלי</h2><p>${v.length === 1 ? 'לפי מוצר אחד.' : `לפי ${v.length} מוצרים. בציון טוב או מצוין: ${v.filter(x => x >= 55).length}.`}</p></div></div>`}<div class="acts" style="margin-top:16px"><a class="btn" href="#settings">התראות${S.alerts.length ? ` (${S.alerts.length})` : ''}</a><a class="btn" href="#how">איך מחושב הציון</a></div></section>
   ${f.length ? `<section class="soft"><h2>מועדפים</h2><ul class="list">${f.map(p => item(p)).join('')}</ul></section>` : ''}<section><h2>סריקות אחרונות</h2>${h.length ? `<ul class="list">${h.map(p => item(p, p.at ? fmt(p.at) : '')).join('')}</ul><br><button id="clr">ניקוי היסטוריה</button>` : '<p>כל מוצר שתסרקו יופיע כאן.</p>'}</section>`;
   const c = $('#clr');
-  if (c) c.onclick = () => { if (c.dataset.s) { S.hist = []; for (const k in S.items) if (!S.fav.includes(k)) delete S.items[k]; save(); me(); } else { c.dataset.s = 1; c.textContent = 'ללחוץ שוב כדי למחוק'; } };
+  if (c) c.onclick = () => { if (c.dataset.s) { S.hist = []; for (const k in S.items) if (!S.fav.includes(k)) { delete S.items[k]; delete S.pics[k]; } save(); me(); } else { c.dataset.s = 1; c.textContent = 'ללחוץ שוב כדי למחוק'; } };
 }
 
 // ---- זיהוי לפי צילום האריזה: קוראים את המילים ומחפשים שם דומה ----
@@ -529,7 +538,7 @@ function inFrame(v) {
   const x = Math.max(0, ox), y = Math.max(0, oy + (F.top - V.top - m) / k);
   return [x, y, Math.min(v.videoWidth - x, V.width / k), Math.min(v.videoHeight - y, (F.height + 2 * m) / k)];
 }
-function snap(src, w, h) { const c = document.createElement('canvas'), k = 900 / Math.max(w, h); c.width = w * k; c.height = h * k; c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .7); }
+function snap(src, w, h, max = 900) { const c = document.createElement('canvas'), k = Math.min(1, max / Math.max(w, h)); c.width = w * k; c.height = h * k; c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .7); }
 function hit(c, src) { navigator.vibrate?.(60); const v = $('#video'); shot = null; try { src ||= v.videoWidth && snap(v, v.videoWidth, v.videoHeight); if (src) shot = { code: c, src }; } catch {} closeCam(); open_(c); }
 const say = t => $('#camMsg').textContent = t;
 function stopCam() { camRun++; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $('#video').srcObject = null; }
@@ -544,7 +553,7 @@ const HINT = { bar: 'כוונו את הקווים לתוך המסגרת, במר�
 async function front_(src, w, h) {
   const c = document.createElement('canvas'), k = 1600 / Math.max(w, h); c.width = w * k; c.height = h * k; c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
   stopCam(); const my = camRun; say('קורא את האריזה… בפעם הראשונה זה לוקח קצת זמן');
-  try { const t = await readFront(c); if (my !== camRun) return; front = t; location.hash === '#f' ? route() : location.hash = 'f'; }
+  try { const t = await readFront(c); if (my !== camRun) return; front = t; pend = snap(c, c.width, c.height, 320); location.hash === '#f' ? route() : location.hash = 'f'; }
   catch { if (my === camRun) say('הקריאה נכשלה. בדקו את האינטרנט ונסו שוב.'); }
 }
 $('#mBar').onclick = () => stream ? setMode('bar') : openCam('bar');
@@ -629,6 +638,9 @@ function route() {
   run++; closeCam(); scrollTo(0, 0);
   const [v, a, b] = location.hash.slice(1).split('/'), ok = /^\d{8,14}$/;
   const tab = !v || v === 'k' ? '' : v === 'findings' ? v : ['me', 'history', 'settings', 'how'].includes(v) ? 'me' : '-';
+  // הצילום של חזית האריזה נשמר כתמונה של המוצר שנבחר
+  if (v === 'p' && pend && !S.pics[a]) S.pics[a] = pend;
+  if (v !== 'f') pend = '';
   document.body.className = v ? 'in' : 'home'; $('#menu').innerHTML = '';
   const top = !v || v === 'me' || v === 'findings';
   $('#back').hidden = top; $('#logo').hidden = !top; $('#find').hidden = !top; $('#ttl').textContent = top ? '' : { p: 'תוצאות', c: 'השוואה', e: 'מהתווית', m: 'השלמת נתונים', k: 'קטגוריה', how: 'שיטת הציון', settings: 'התראות', f: 'זיהוי מוצר', search: 'חיפוש' }[v] || '';
@@ -650,7 +662,7 @@ $('#scan').onclick = () => openCam();
 let deep = 0; addEventListener('hashchange', () => deep++);
 $('#back').onclick = () => { if (deep) { deep -= 2; history.back(); } else location.hash = ''; };
 // תמונה שלא נטענה: מציגים ריבוע נקי במקום סימן שבור
-document.addEventListener('error', e => { const m = e.target; if (m.tagName === 'IMG' && main.contains(m)) { const i = document.createElement('i'); i.className = 'ph'; i.innerHTML = ico('ing'); m.replaceWith(i); } }, true);
+document.addEventListener('error', e => { const m = e.target; if (m.tagName === 'IMG' && main.contains(m)) { const i = document.createElement('i'); i.className = 'ph'; i.innerHTML = ico('ing'); if (m.closest('.who')) m.outerHTML = ADDPIC; else m.replaceWith(i); } }, true);
 document.addEventListener('click', e => { const d = $('#menu details[open]'); if (d && !d.contains(e.target)) d.open = false; });
 addEventListener('hashchange', route); route();
 if ('serviceWorker' in navigator) {
