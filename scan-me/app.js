@@ -1,7 +1,7 @@
 {
 const $ = s => document.querySelector(s), main = $('#main');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const VERSION = 15;
+const VERSION = 16;
 const API = 'https://world.openfoodfacts.org';
 const FIELDS = 'code,product_name,product_name_he,product_name_en,brands,image_front_small_url,quantity,serving_quantity,categories_tags,nutriments,nova_group,additives_tags,ingredients,ingredients_text,ingredients_text_he,ingredients_analysis_tags,allergens_tags,traces_tags';
 
@@ -72,7 +72,7 @@ const known = a => a.map(c => S.items[c]).filter(Boolean);
 const go = $s => { const e = $($s); if (e) e.onclick = () => openCam(); };
 function home() {
   const h = known(S.hist).slice(0, 8), my = run;
-  main.innerHTML = `${h.length ? '' : `<section class="hello"><div><h1>סורקים מוצר, מקבלים ציון</h1><p>ציון מ-1 עד 100, עם הסבר פשוט</p><button class="main" id="go">סריקת מוצר</button></div><img src="icon-192.png" alt=""></section>`}
+  main.innerHTML = `${h.length ? '' : `<section class="hello"><div><h1>סורקים מוצר, מקבלים ציון</h1><p>ציון מ-1 עד 100, עם הסבר פשוט</p><button class="main" id="go">סריקת מוצר</button></div><img src="green-192.png" alt=""></section>`}
   <section><h2>הכי טובים לפי קטגוריה</h2>${chips()}</section>
   <section id="less"><div class="hd"><h2>פחות מעובדים</h2><a href="#k/snack">הכול</a></div><div class="tiles">${'<i class="tile wait"></i>'.repeat(3)}</div></section>
   <section><div class="hd"><h2>ממצאים</h2><a href="#findings">הכול</a></div><div class="tiles">${[['cereal', 'הסוכר בדגני הבוקר', 'מי מוביל, ומה עובר את הסף האדום', 'cereal'], ['bread', 'המלח שבלחם', 'באילו לחמים יש הכי הרבה נתרן', 'bread'], ['yogurt', 'יוגורט או קינוח?', 'אלה עם הכי הרבה סוכר', 'yogurt'], ['words', 'מה זה אומר על האריזה?', '״טבעי״, ״ללא תוספת סוכר״ ועוד', 'snack']].map(([k, t, d, p], x) => `<a class="find f${x}" href="#findings/${k}">${pi(p)}<b>${t}</b><span>${d}</span></a>`).join('')}</div></section>
